@@ -38,7 +38,7 @@ function initFlowMap(){
  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:17,attribution:'© OpenStreetMap'}).addTo(flowMap);
  fetch('https://geo.api.vlaanderen.be/VRBG2025/ogc/features/v1/collections/Refgem/items?f=json&limit=400&crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FEPSG%2F0%2F4326')
  .then(r=>{if(!r.ok)throw Error('Gemeentegrenzen niet beschikbaar');return r.json();})
- .then(g=>{flowFeatures=g.features||[];if(flowFeatures.length){flowLayer=L.geoJSON(g,{style:()=>({color:'#fff',weight:1,fillColor:'#eeeeea',fillOpacity:.78})}).addTo(flowMap);flowMap.fitBounds(flowLayer.getBounds());}else throw Error('Geen gemeentelijke geometrieën ontvangen');})
+ .then(g=>{flowFeatures=g.features||[];if(flowFeatures.length){flowLayer=L.geoJSON(g,{style:()=>({color:'#fff',weight:1,fillColor:'#eeeeea',fillOpacity:.78})}).addTo(flowMap);flowMap.fitBounds(flowLayer.getBounds());renderFlowMap();}else throw Error('Geen gemeentelijke geometrieën ontvangen');})
  .catch(()=>{$('flow-status').textContent='Kaartgrenzen niet geladen';});
 }
 function renderFlowMap(){
