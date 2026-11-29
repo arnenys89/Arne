@@ -139,7 +139,7 @@ async function importDataset(){
  $('dw-upload-status').textContent=data.row_count.toLocaleString('nl-BE')+' gegevensrijen succesvol geïmporteerd.';
  $('dw-upload-file').value='';$('dw-upload-name').value='';await loadSavedDatasets();await loadAnalysisDatasets();
 }
-const dwReady=init();
+const dwReady=const dwReady=init();
 /* Overzicht 1: leerlingenstromen naar een geselecteerde vestigingsplaats */
 let flowMap=null, flowLayer=null, flowRows=[], flowFeatures=[], flowSelected=null, flowLoading=false;
 const flowYears=Array.from({length:10},(_,i)=>2017+i);
@@ -233,3 +233,102 @@ function initFlowTimeline(){
  $('flow-level').addEventListener('change',renderFlowMap);
 }
 if($('flow-map')){dwReady.then(()=>{initFlowMap();initFlowTimeline();loadFlowData();});}
+if($('dw-omkadering')){dwReady.then(()=>{loadFunding();['dw-funding-search','dw-funding-school','dw-funding-type','dw-funding-program','dw-funding-unit','dw-funding-year'].forEach(id=>$(id).addEventListener(id==='dw-funding-search'?'input':'change',renderFunding));$('dw-funding-export').addEventListener('click',exportFunding);});}
+
+/* AGODI omkaderingsdashboard */
+let dwFundingRows=[],dwFundingTrend=null,dwFundingComposition=null,dwFundingFiltered=[];
+const fundingFields={year:'SCHOOLJAAR',type:'NUMMER_TOEPASSING',number:'NUMMER_INSTELLING',school:'NAAM_INSTELLING',kind:'NAAM_OMKADERING',kindNo:'NUMMER_OMKADERING',cluster:'NAAM_CLUSTER',unit:'CODE_EENHEID',unitName:'NAAM_EENHEID',awarded:'TOEGEKENDE_EENHEDEN',transfer:'OVERDRACHTEN',net:'NETTO_EENHEDEN',program:'SOORT_PROGRAMMA',start:'BEGINDATUM',end:'EINDDATUM'};
+function fundingNumber(value){const n=Number(String(value??'').trim().replace(',','.'));return Number.isFinite(n)?n:0;}
+function fundingParseCsv(text){
+ const rows=[];let row=[],cell='',quoted=false;
+ for(let i=0;i<text.length;i++){const ch=text[i];
+  if(ch==='"'&&quoted&&text[i+1]==='"'){cell+='"';i++;}
+  else if(ch==='"')quoted=!quoted;
+  else if(ch===','&&!quoted){row.push(cell);cell='';}
+  else if((ch==='\n'||ch==='\r')&&!quoted){if(ch==='\r'&&text[i+1]==='\n')i++;row.push(cell);if(row.some(x=>x.trim()))rows.push(row);row=[];cell='';}
+  else cell+=ch;
+ }
+ row.push(cell);if(row.some(x=>x.trim()))rows.push(row);
+ if(rows.length<2)throw new Error('De AGODI-CSV bevat geen gegevensrijen.');
+ const headers=rows.shift().map(x=>x.replace(/^\uFEFF/,'').trim());
+ return rows.map(values=>Object.fromEntries(headers.map((key,i)=>[key,(values[i]??'').trim()])));
+}
+function fundingLabel(row){return row[fundingFields.school]||'Onbekende instelling';}
+function fundingGetFiltered(){
+ const search=($('dw-funding-search').value||'').trim().toLocaleLowerCase('nl-BE');
+ const school=$('dw-funding-school').value,type=$('dw-funding-type').value,program=$('dw-funding-program').value,unit=$('dw-funding-unit').value,year=$('dw-funding-year').value;
+ return dwFundingRows.filter(r=>{
+  if(![ '3','4'].includes(String(r[fundingFields.type]||'')))return false;
+  if(type!=='all'&&String(r[fundingFields.type])!==type)return false;
+  if(school&&String(r[fundingFields.number])!==school)return false;
+  if(search&&!fundingLabel(r).toLocaleLowerCase('nl-BE').includes(search)&&!String(r[fundingFields.number]||'').includes(search))return false;
+  if(program!=='all'&&program!=='both'&&String(r[fundingFields.program]||'')!==program)return false;
+  if(unit!=='all'&&String(r[fundingFields.unit]||'')!==unit)return false;
+  if(year!=='all'&&String(r[fundingFields.year]||'')!==year)return false;
+  return true;
+ });
+}
+function fundingAggregate(rows,field){
+ const map=new Map();
+ rows.forEach(r=>{const key=String(r[field]||'Onbekend');map.set(key,(map.get(key)||0)+fundingNumber(r[fundingFields.net]));});
+ return map;
+}
+function renderFunding(){
+ const rows=fundingGetFiltered();dwFundingFiltered=rows;
+ const unit=$('dw-funding-unit').value;
+ const unitNames={UL:'Uren-leraar per week',PT:'Punten per week',LT:'Lestijden per week',LU:'Lesuren per week',UR:'Uren per week',AM:'Ambten'};
+ const totals=unit==='all'?null:rows.reduce((s,r)=>s+fundingNumber(r[fundingFields.net]),0);
+ $('dw-funding-total').textContent=totals===null?'—':totals.toLocaleString('nl-BE',{maximumFractionDigits:2});
+ $('dw-funding-total-unit').textContent=unit==='all'?'Selecteer één eenheid':(unitNames[unit]||unit);
+ $('dw-funding-types').textContent=new Set(rows.map(r=>r[fundingFields.kindNo]).filter(Boolean)).size.toLocaleString('nl-BE');
+ $('dw-funding-latest').textContent=[...new Set(rows.map(r=>r[fundingFields.year]).filter(Boolean))].sort().at(-1)||'—';
+ const selected=$('dw-funding-school').selectedOptions[0];
+ $('dw-funding-number').textContent=$('dw-funding-school').value||'—';
+ $('dw-funding-name').textContent=selected?.textContent||'Geen instelling geselecteerd';
+ const program=$('dw-funding-program').value;
+ const seriesKey=program==='both'?fundingFields.program:fundingFields.year;
+ const trend=fundingAggregate(rows,seriesKey);
+ const trendLabels=[...trend.keys()].sort((a,b)=>a.localeCompare(b,'nl',{numeric:true}));
+ const trendDatasets=program==='both'?[1,2].map((p,i)=>({label:p===1?'Voltijds':'Deeltijds',data:trendLabels.map(y=>{const s=rows.filter(r=>String(r[fundingFields.program]||'')===String(p)&&String(r[fundingFields.year]||'')===y);return s.reduce((sum,r)=>sum+fundingNumber(r[fundingFields.net]),0)}),borderColor:i?'#555555':'#d7ad01',backgroundColor:i?'rgba(85,85,85,.12)':'rgba(215,173,1,.15)',tension:.25,fill:true})):[{label:unitNames[unit]||'Netto-eenheden',data:trendLabels.map(y=>trend.get(y)),borderColor:'#d7ad01',backgroundColor:'rgba(215,173,1,.18)',fill:true,tension:.25}];
+ if(dwFundingTrend)dwFundingTrend.destroy();
+ if(window.Chart&&unit!=='all')dwFundingTrend=new Chart($('dw-funding-trend'),{type:'line',data:{labels:trendLabels,datasets:trendDatasets},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:program==='both'}},scales:{y:{beginAtZero:true}}}});
+ else if(unit==='all')$('dw-funding-trend').getContext('2d').clearRect(0,0,$('dw-funding-trend').width,$('dw-funding-trend').height);
+ const kinds=fundingAggregate(rows,fundingFields.kind),top=[...kinds.entries()].sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).slice(0,12);
+ if(dwFundingComposition)dwFundingComposition.destroy();
+ if(window.Chart&&unit!=='all')dwFundingComposition=new Chart($('dw-funding-composition'),{type:'bar',data:{labels:top.map(x=>x[0]),datasets:[{label:'Netto-eenheden',data:top.map(x=>x[1]),backgroundColor:'#d7ad01'}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{beginAtZero:true}}}});
+ const byCode=new Map();
+ rows.forEach(r=>{const key=[r[fundingFields.kindNo],r[fundingFields.kind],r[fundingFields.unit],r[fundingFields.unitName],r[fundingFields.program]].join('|');if(!byCode.has(key))byCode.set(key,{code:r[fundingFields.kindNo],name:r[fundingFields.kind],unit:r[fundingFields.unitName]||r[fundingFields.unit],program:r[fundingFields.program],awarded:0,transfer:0,net:0});const x=byCode.get(key);x.awarded+=fundingNumber(r[fundingFields.awarded]);x.transfer+=fundingNumber(r[fundingFields.transfer]);x.net+=fundingNumber(r[fundingFields.net]);});
+ const list=[...byCode.values()].sort((a,b)=>Math.abs(b.net)-Math.abs(a.net));
+ $('dw-funding-table').innerHTML=list.length?'<div class="dw-table-wrap"><table class="dw-data-table"><thead><tr><th>Code</th><th>Soort omkadering</th><th>Eenheid</th><th>Programma</th><th>Toegekend</th><th>Overdrachten</th><th>Netto</th></tr></thead><tbody>'+list.map(x=>'<tr><td>'+esc(x.code)+'</td><td>'+esc(x.name)+'</td><td>'+esc(x.unit)+'</td><td>'+esc(x.program==='1'?'Voltijds':x.program==='2'?'Deeltijds':'Beide')+'</td><td>'+x.awarded.toLocaleString('nl-BE',{maximumFractionDigits:2})+'</td><td>'+x.transfer.toLocaleString('nl-BE',{maximumFractionDigits:2})+'</td><td><b>'+x.net.toLocaleString('nl-BE',{maximumFractionDigits:2})+'</b></td></tr>').join('')+'</tbody></table></div>':'<p class="dw-empty">Geen records voor deze selectie. Probeer een andere school, eenheid of schooljaar.</p>';
+}
+async function loadFunding(){
+ if(dwFundingRows.length)return;
+ $('dw-funding-status').textContent='AGODI-dataset laden…';
+ try{
+  const unit=new URLSearchParams(location.search).get('organizationUnitId')||'';
+  const response=await fetch('/api/datawijsheid/omkadering?organizationUnitId='+encodeURIComponent(unit));
+  if(!response.ok)throw new Error('AGODI-dataset kon niet worden opgehaald ('+response.status+').');
+  dwFundingRows=fundingParseCsv(await response.text());
+  const required=Object.values(fundingFields);
+  const missing=required.filter(key=>!Object.keys(dwFundingRows[0]||{}).includes(key));
+  const core=['SCHOOLJAAR','NUMMER_TOEPASSING','NUMMER_INSTELLING','NAAM_INSTELLING','NUMMER_OMKADERING','NAAM_OMKADERING','TOEGEKENDE_EENHEDEN','OVERDRACHTEN','NETTO_EENHEDEN','CODE_EENHEID','NAAM_EENHEID'];
+  const missingCore=core.filter(key=>!Object.keys(dwFundingRows[0]||{}).includes(key));
+  if(missingCore.length)throw new Error('De CSV-structuur wijkt af. Ontbrekende kolommen: '+missingCore.join(', '));
+  const schools=new Map();
+  dwFundingRows.filter(r=>['3','4'].includes(String(r[fundingFields.type]))).forEach(r=>schools.set(String(r[fundingFields.number]),fundingLabel(r)));
+  const select=$('dw-funding-school');
+  const opts=[...schools.entries()].sort((a,b)=>a[1].localeCompare(b[1],'nl'));
+  select.innerHTML='<option value="">Alle secundaire scholen in de dataset</option>'+opts.map(([num,name])=>'<option value="'+esc(num)+'">'+esc(name)+' · '+esc(num)+'</option>').join('');
+  select.disabled=false;
+  const years=[...new Set(dwFundingRows.map(r=>r[fundingFields.year]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'nl',{numeric:true}));
+  $('dw-funding-year').innerHTML='<option value="all">Alle schooljaren</option>'+years.map(y=>'<option value="'+esc(y)+'">'+esc(y)+'–'+esc(String(Number(y)+1))+'</option>').join('');
+  $('dw-funding-status').textContent=dwFundingRows.length.toLocaleString('nl-BE')+' rijen · '+schools.size+' secundaire scholen';
+  $('dw-funding-school').value='';
+  renderFunding();
+ }catch(error){$('dw-funding-status').textContent='Bron niet beschikbaar';$('dw-funding-table').innerHTML='<div class="dw-api-error">'+esc(error.message)+'</div>';}
+}
+function exportFunding(){
+ if(!dwFundingFiltered.length)return;
+ const headers=Object.keys(dwFundingFiltered[0]);const csv=[headers.join(','),...dwFundingFiltered.map(row=>headers.map(k=>'"'+String(row[k]??'').replace(/"/g,'""')+'"').join(','))].join('\r\n');
+ const blob=new Blob([csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='sapoov-omkadering-selectie.csv';a.click();URL.revokeObjectURL(url);
+}
