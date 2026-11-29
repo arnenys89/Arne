@@ -45,4 +45,4 @@ VALUES
   ('migration:richtpunt-domain-bootstrap','system@sapoov.local',
    'organization.membership.bootstrap','organization_unit',
    'school-richtpunt-ninove-zottegem',
-   '{"rule":"email-domain","domain":"richtpuntninovezottegem.be","scope":"school"}');
+   '{"rule":"email-domain","domains":["richtpuntninovezottegem.be","ptiz.be"],"scope":"school"}');
