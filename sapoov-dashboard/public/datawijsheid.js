@@ -75,7 +75,7 @@ async function loadAnalysisDatasets(){
  const response=await fetch('/api/datawijsheid/datasets?organizationUnitId='+encodeURIComponent(unit));
  const data=await response.json();if(!response.ok)throw new Error(data.error||'Datasets niet beschikbaar.');
  const select=$('dw-analysis-dataset'),old=select.value;
- select.innerHTML='<option value="">Selecteer een dataset</option>'+(data.datasets||[]).map(d=>'<option value="'+esc(d.id)+'">'+esc(d.name)+' · '+esc(d.period_label||d.domain)+(Number(d.contributing_datasets)>1?' · '+d.contributing_datasets+' instellingen':'')+'</option>').join('');
+ select.innerHTML='<option value="">Selecteer een dataset</option>'+(data.datasets||[]).map(d=>'<option value="'+esc(d.id)+'">'+esc(d.name)+' · '+esc(d.period_label||d.domain)+(Number(d.contributing_datasets)>1?' · '+d.contributing_datasets+' instellingen':'')+' · '+(d.quality_status==='validated'?'gevalideerd':'te valideren')+'</option>').join('');
  if((data.datasets||[]).some(d=>d.id===old))select.value=old;
 }
 async function loadAnalysisRows(datasetId){
@@ -83,7 +83,7 @@ async function loadAnalysisRows(datasetId){
  const unit=$('dw-level').value;
  const response=await fetch('/api/datawijsheid/datasets/'+encodeURIComponent(datasetId)+'/rows?organizationUnitId='+encodeURIComponent(unit));
  const data=await response.json();if(!response.ok)throw new Error(data.error||'Datasetgegevens niet beschikbaar.');
- dwCurrentRows=data.rows||[];
+ dwCurrentRows=data.rows||[];dwCurrentQualityStatus=data.dataset?.quality_status||'pending';
  const headers=[...(data.headers||[])];
  const x=$('dw-chart-x'),y=$('dw-chart-y');
  x.innerHTML='<option value="__organization">Organisatie</option>'+headers.map(k=>'<option value="'+esc(k)+'">'+esc(k)+'</option>').join('');
@@ -114,6 +114,7 @@ function renderAnalysisChart(){
  let note=type==='scatter'?scatter.length+' numerieke meetpunten.':totals.size+' categorieën · '+aggLabel.toLowerCase()+' van '+yKey+'.';
  if(aggregation==='average')note+=' Dit is een ongewogen gemiddelde; voor percentages en ratio’s is een gevalideerde teller/noemer nodig.';
  if(aggregation==='sum')note+=' Controleer of de waarde additief is; percentages en ratio’s mogen niet zomaar worden opgeteld.';
+ if(dwCurrentQualityStatus!=='validated')note+=' WAARSCHUWING: deze dataset is alleen structureel gecontroleerd en nog niet inhoudelijk gevalideerd. Gebruik de uitkomst niet als officiële beleidsindicator.';
  $('dw-analysis-status').textContent=note;
 }
 async function loadSavedDatasets(){
