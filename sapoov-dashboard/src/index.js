@@ -451,7 +451,7 @@ export default {
         if(colorMode==='kleur'&&!colorMotivation)return json({error:'Een motivatie is verplicht voor afdrukken in kleur.'},400);
         if(colorMotivation.length>1500)return json({error:'De kleurmotivatie mag maximaal 1.500 tekens bevatten.'},400);
         const desiredDate=String(form.get('desiredDate')||'').trim()||null;
-        if(desiredDate&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(desiredDate))return json({error:'De gewenste datum is ongeldig.'},400);
+        if(desiredDate){const parsedDate=new Date(desiredDate+'T00:00:00Z');if(Number.isNaN(parsedDate.getTime())||parsedDate.toISOString().slice(0,10)!==desiredDate)return json({error:'De gewenste datum is ongeldig.'},400);}
         const teacherCopies=form.get('teacherCopies')==='true';
         const teacherCopiesCount=teacherCopies?Math.max(1,Math.min(100,Number(form.get('teacherCopiesCount')||1))):0;
         const copies=Number(form.get('copies'));
@@ -461,7 +461,7 @@ export default {
         if(file.size>20*1024*1024)return json({error:'Een PDF-bestand mag maximaal 20 MB groot zijn.'},413);
         const bytes=new Uint8Array(await file.arrayBuffer());
         if(new TextDecoder().decode(bytes.slice(0,5))!=='%PDF-')return json({error:'Het bestand is geen geldige PDF.'},415);
-        const jobId=id(),safeName=String(file.name||'drukwerk.pdf').replace(/[\\/\\\\\u0000-\u001f]/g,'_').slice(0,180)||'drukwerk.pdf';
+        const jobId=id(),safeName=String(file.name||'drukwerk.pdf').replace(/[^a-zA-Z0-9._ -]/g,'_').slice(0,180)||'drukwerk.pdf';
         const fileKey='jobs/'+jobId+'/'+crypto.randomUUID()+'.pdf';
         try{
           await env.PRINT_FILES.put(fileKey,bytes,{httpMetadata:{contentType:'application/pdf'},customMetadata:{jobId,uploadedBy:user.id,originalFilename:safeName}});
@@ -509,7 +509,7 @@ export default {
       if(method==='GET'&&fileMatch){
         const scope=await getPrintScope(url.searchParams.get('organizationUnitId')||'');
         if(!scope)return json({error:'Geen toegang tot deze organisatiecontext.'},403);
-        const job=await env.DB.prepare('SELECT * FROM print_jobs WHERE id=?').bind(fileMatch[1]).first();
+        const job=await env.DB.prepare('SELECT * FROM print_jobs WHERE id=?').bind(fileId).first();
         if(!job)return json({error:'Drukwerkopdracht niet gevonden.'},404);
         const campus=await campusFor(scope,job.campus_id);
         const own=job.user_id===user.id&&hasPrintPermission(scope,'print.file.read_own');
@@ -527,7 +527,7 @@ export default {
       if(method==='PATCH'&&statusMatch){
         const b=await bodyJson(request),scope=await getPrintScope(String(b?.organizationUnitId||url.searchParams.get('organizationUnitId')||''));
         if(!scope)return json({error:'Geen toegang tot deze organisatiecontext.'},403);
-        const job=await env.DB.prepare('SELECT * FROM print_jobs WHERE id=?').bind(statusMatch[1]).first();
+        const job=await env.DB.prepare('SELECT * FROM print_jobs WHERE id=?').bind(statusId).first();
         if(!job)return json({error:'Drukwerkopdracht niet gevonden.'},404);
         const campus=await campusFor(scope,job.campus_id);
         if(!campus||!hasPrintPermission(scope,'print.status.update',campus.organization_unit_id))return json({error:'Alleen de toegewezen drukkerij kan de status aanpassen.'},403);
@@ -547,7 +547,7 @@ export default {
         const count=Number(b?.pupilCount);
         if(!Number.isInteger(count)||count<0||count>500)return json({error:'Het aantal leerlingen moet tussen 0 en 500 liggen.'},400);
         const classRow=await env.DB.prepare("SELECT c.id,c.campus_id,ca.organization_unit_id FROM classes c JOIN campuses ca ON ca.id=c.campus_id WHERE c.id=? AND c.active=1")
-          .bind(countMatch[1]).first();
+          .bind(decodeURIComponent(countId)).first();
         if(!classRow||!scope.unitIds.includes(classRow.organization_unit_id))return json({error:'Deze klas valt buiten je organisatiebereik.'},403);
         await env.DB.prepare("INSERT INTO print_class_counts(class_id,pupil_count,source,updated_by,updated_at) VALUES(?,?,'manual',?,CURRENT_TIMESTAMP) ON CONFLICT(class_id) DO UPDATE SET pupil_count=excluded.pupil_count,source='manual',updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP")
           .bind(classRow.id,count,user.id).run();
