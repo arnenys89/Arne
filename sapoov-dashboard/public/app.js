@@ -187,7 +187,7 @@ async function start(){
    renderApps();
   }
   else if(data.superadmin){selectedOrganizationUnit=null;dashboardApps=data.applications||[];$('message').textContent='Superadministrator: alle actieve modules zijn zichtbaar. Kies een organisatiecontext om een module te openen.';renderApps();}
-  else{$('message').textContent='Er is nog geen organisatiecontext met expliciet toegekende toepassingstoegang aan je account gekoppeld.';dashboardApps=[];renderApps();}
+  else{$('message').textContent='Er is nog geen globale organisatiebinding aan je account gekoppeld. Laat de superadmin je verbinden met de juiste school, het juiste bestuur of de koepel.';dashboardApps=[];renderApps();}
   if(data.superadmin){
    $('admin').classList.remove('hidden');$('admin-nav').classList.remove('hidden');
    try{await loadAdmin();}
