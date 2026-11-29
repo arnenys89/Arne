@@ -461,8 +461,10 @@ export default {
       const dataset=await env.DB.prepare("SELECT id,name,domain,period_label,aggregation_level FROM datawijsheid_datasets WHERE id=? AND owner_unit_id IN (SELECT value FROM json_each(?))")
         .bind(datasetValidationMatch[1],allowedJson).first();
       if(!dataset)return json({error:'Dataset niet gevonden binnen je gegevensbereik.'},404);
-      const siblings=await env.DB.prepare("SELECT id FROM datawijsheid_datasets WHERE name=? AND domain=? AND period_label=? AND aggregation_level=? AND owner_unit_id IN (SELECT value FROM json_each(?))")
+      const siblings=await env.DB.prepare("SELECT id,schema_json FROM datawijsheid_datasets WHERE name=? AND domain=? AND period_label=? AND aggregation_level=? AND owner_unit_id IN (SELECT value FROM json_each(?))")
         .bind(dataset.name,dataset.domain,dataset.period_label,dataset.aggregation_level,allowedJson).all();
+      const schemas=[...new Set((siblings.results||[]).map(row=>row.schema_json))];
+      if(schemas.length>1)return json({error:'De datasetgroep bevat verschillende kolomstructuren. Valideer de datasets afzonderlijk of maak de schema’s eerst gelijk.'},409);
       const statements=(siblings.results||[]).map(row=>env.DB.prepare("UPDATE datawijsheid_datasets SET quality_status='validated',validation_json=?,validated_by=?,validated_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=?")
         .bind(JSON.stringify(data.evidence),user.id,row.id));
       for(let offset=0;offset<statements.length;offset+=100)await env.DB.batch(statements.slice(offset,offset+100));
