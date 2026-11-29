@@ -392,7 +392,9 @@ export default {
           visible.push({id:shortcut.id,title:shortcut.title,description:shortcut.description,url:shortcut.url,icon:shortcut.icon,category:shortcut.category,
             openMode:shortcut.open_mode,audienceType:shortcut.audience_type,organizationUnitId:shortcut.organization_unit_id,
             organizationName:shortcut.organization_name,teamId:shortcut.team_id,teamName:shortcut.team_name,
-            createdBy:shortcut.created_by,creatorName:shortcut.creator_name,canEdit:superadmin||shortcut.created_by===user.id});
+            createdBy:shortcut.created_by,creatorName:shortcut.creator_name,canEdit:superadmin||shortcut.created_by===user.id,
+            userIds:superadmin||shortcut.created_by===user.id?relations.filter(x=>x.shortcut_id===shortcut.id&&x.relation==='include').map(x=>x.user_id):[],
+            excludedUserIds:superadmin||shortcut.created_by===user.id?relations.filter(x=>x.shortcut_id===shortcut.id&&x.relation==='exclude').map(x=>x.user_id):[]});
         }
         return json({shortcuts:visible,superadmin,selectedOrganizationUnit:selected||null});
       }
