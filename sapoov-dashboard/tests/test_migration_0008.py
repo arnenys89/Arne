@@ -5,6 +5,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MIGRATION = ROOT / "migrations" / "0008_organization_source_mappings.sql"
 BOOTSTRAP_MIGRATION = ROOT / "migrations" / "0011_bootstrap_richtpunt_memberships.sql"
+SCOPE_ISOLATION_MIGRATION = ROOT / "migrations" / "0012_preserve_existing_application_scopes.sql"
 
 
 class Migration0008Tests(unittest.TestCase):
@@ -109,7 +110,9 @@ class Migration0008Tests(unittest.TestCase):
               VALUES
               ('u-richtpunt','datawijsheid','datawijsheid-lezer','schoolbestuur-provinciebestuur-oost-vlaanderen',1,'legacy'),
               ('u-ptiz','datawijsheid','datawijsheid-lezer','schoolbestuur-provinciebestuur-oost-vlaanderen',1,'legacy'),
-              ('u-unrelated','datawijsheid','datawijsheid-lezer','schoolbestuur-provinciebestuur-oost-vlaanderen',1,'legacy');
+              ('u-unrelated','datawijsheid','datawijsheid-lezer','schoolbestuur-provinciebestuur-oost-vlaanderen',1,'legacy'),
+              ('u-richtpunt','bestelplatform','bestelplatform-lezer','schoolbestuur-provinciebestuur-oost-vlaanderen',1,'legacy'),
+              ('u-ptiz','bestelplatform','bestelplatform-lezer','schoolbestuur-provinciebestuur-oost-vlaanderen',1,'legacy');
         """)
         self.db.executescript(BOOTSTRAP_MIGRATION.read_text(encoding="utf-8"))
 
@@ -127,7 +130,7 @@ class Migration0008Tests(unittest.TestCase):
         self.assertEqual(unrelated_membership, 0)
 
         school_scope = self.db.execute(
-            "SELECT organization_unit_id, scope_verified FROM user_application_access_scopes WHERE user_id='u-richtpunt'"
+            "SELECT organization_unit_id, scope_verified FROM user_application_access_scopes WHERE user_id='u-richtpunt' AND application_id='datawijsheid'"
         ).fetchone()
         self.assertEqual(school_scope, ('school-richtpunt-ninove-zottegem', 1))
         legacy_scope = self.db.execute(
@@ -136,7 +139,7 @@ class Migration0008Tests(unittest.TestCase):
         self.assertEqual(legacy_scope, ('schoolbestuur-provinciebestuur-oost-vlaanderen', 0))
 
         role_scope = self.db.execute(
-            "SELECT organization_unit_id, scope_verified FROM user_application_role_scopes WHERE user_id='u-richtpunt'"
+            "SELECT organization_unit_id, scope_verified FROM user_application_role_scopes WHERE user_id='u-richtpunt' AND application_id='datawijsheid'"
         ).fetchone()
         self.assertEqual(role_scope, ('school-richtpunt-ninove-zottegem', 1))
         legacy_role_scope = self.db.execute(
@@ -147,6 +150,21 @@ class Migration0008Tests(unittest.TestCase):
             "SELECT COUNT(*) FROM audit_events WHERE action='organization.membership.bootstrap'"
         ).fetchone()[0]
         self.assertEqual(audit_count, 1)
+
+        # The Datawijsheid release must not change existing grants for other apps.
+        self.db.executescript(SCOPE_ISOLATION_MIGRATION.read_text(encoding="utf-8"))
+        other_app_scope = self.db.execute(
+            "SELECT organization_unit_id, scope_verified FROM user_application_access_scopes WHERE user_id='u-richtpunt' AND application_id='bestelplatform'"
+        ).fetchone()
+        self.assertEqual(other_app_scope, ('schoolbestuur-provinciebestuur-oost-vlaanderen', 0))
+        other_app_role = self.db.execute(
+            "SELECT organization_unit_id, scope_verified FROM user_application_role_scopes WHERE user_id='u-richtpunt' AND application_id='bestelplatform'"
+        ).fetchone()
+        self.assertEqual(other_app_role, ('schoolbestuur-provinciebestuur-oost-vlaanderen', 0))
+        datawijsheid_scope = self.db.execute(
+            "SELECT organization_unit_id, scope_verified FROM user_application_access_scopes WHERE user_id='u-richtpunt' AND application_id='datawijsheid'"
+        ).fetchone()
+        self.assertEqual(datawijsheid_scope, ('school-richtpunt-ninove-zottegem', 1))
 
 
 if __name__ == "__main__":
