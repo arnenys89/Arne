@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const iconSvg = icon => { const paths = {"shopping-cart":"<path d=\"M3 4h2l2.5 12h11L21 8H6\"/><circle cx=\"10\" cy=\"20\" r=\"1.5\"/><circle cx=\"18\" cy=\"20\" r=\"1.5\"/><path d=\"M9 11h9\"/>","calendar":"<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M7 3v4m10-4v4M3 10h18M7 14h3m3 0h4m-10 3h3\"/>","graduation-cap":"<path d=\"m2 9 10-5 10 5-10 5z\"/><path d=\"M6 11v5c3 3 9 3 12 0v-5m4-2v7\"/>","calendar-check":"<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M7 3v4m10-4v4M3 10h18m4 5 2 2 4-5\"/>","book-open":"<path d=\"M3 5c4-1 7 0 9 2v13c-2-2-5-3-9-2zM21 5c-4-1-7 0-9 2v13c2-2 5-3 9-2z\"/>","layout-dashboard":"<rect x=\"3\" y=\"3\" width=\"8\" height=\"8\" rx=\"1\"/><rect x=\"13\" y=\"3\" width=\"8\" height=\"5\" rx=\"1\"/><rect x=\"13\" y=\"10\" width=\"8\" height=\"11\" rx=\"1\"/><rect x=\"3\" y=\"13\" width=\"8\" height=\"8\" rx=\"1\"/>","network":"<circle cx=\"12\" cy=\"12\" r=\"3\"/><circle cx=\"4\" cy=\"4\" r=\"2\"/><circle cx=\"20\" cy=\"4\" r=\"2\"/><circle cx=\"4\" cy=\"20\" r=\"2\"/><circle cx=\"20\" cy=\"20\" r=\"2\"/><path d=\"m10 10-4-4m8 4 4-4m-8 8-4 4m8-4 4 4\"/>","clipboard-list":"<rect x=\"5\" y=\"4\" width=\"14\" height=\"17\" rx=\"2\"/><path d=\"M9 4V2h6v2M9 10h6m-6 4h6m-6 4h4\"/>","compass":"<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"m15.5 8.5-2.5 6-6 2.5 2.5-6z\"/>"}; const path = paths[icon] || '<circle cx="12" cy="12" r="8"/><path d="M12 8v8m-4-4h8"/>'; return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>'; };
-let me=null, users=[], dashboardApps=[], adminApps=[], roles=[], assignments=[], organizationUnits=[], accessScopes=[], roleScopes=[], selectedOrganizationUnit=null, availableContexts=[], education={classes:[],campuses:[],school_years:[]}, personnel=[], students=[], selectedApp='', selectedUser='', editingRole=null;
+let me=null, users=[], dashboardApps=[], adminApps=[], roles=[], assignments=[], organizationUnits=[], accessScopes=[], roleScopes=[], sourceMappings=[], selectedOrganizationUnit=null, availableContexts=[], education={classes:[],campuses:[],school_years:[]}, personnel=[], students=[], selectedApp='', selectedUser='', editingRole=null;
 async function api(path,options={}) {
  const response=await fetch(path,{...options,headers:{'accept':'application/json','content-type':'application/json',...(options.headers||{})}});
  const data=await response.json().catch(()=>({}));
@@ -18,6 +18,7 @@ async function loadAdmin(){
  organizationUnits=matrix.organizationUnits||[];
  accessScopes=matrix.accessScopes||[];
  roleScopes=matrix.roleScopes||[];
+ sourceMappings=matrix.sourceMappings||[];
  const accessCounts=new Map();
  for(const x of accessScopes){if(Number(x.enabled)===1)accessCounts.set(x.user_id,(accessCounts.get(x.user_id)||0)+1);}
  users=users.map(u=>({...u,application_count:accessCounts.get(u.id)||0}));
@@ -25,6 +26,7 @@ async function loadAdmin(){
  if(!selectedUser||!users.some(x=>x.id===selectedUser))selectedUser=users[0]?.id||'';
  renderAdmin();
  renderRightsMatrix();
+ renderSourceMappings();
  $('audit').innerHTML=audit.events.map(e=>`<div class="audit-row"><b>${esc(e.action)}</b><span>${esc(e.actor_email)}</span><small>${esc(e.created_at)}</small></div>`).join('')||'<p class="muted">Nog geen wijzigingen.</p>';
 }
 function renderAdmin(){
@@ -87,6 +89,21 @@ function renderRightsMatrix(){
  $('rights-matrix').innerHTML=header+'<tbody>'+body+'</tbody>';
 }
 
+
+function renderSourceMappings(){
+ const select=$('source-map-unit');
+ if(!select)return;
+ const previous=select.value;
+ const typeLabel={koepel:'Koepel',schoolbestuur:'Schoolbestuur',school:'School',locatie:'Campus/vestiging'};
+ select.innerHTML='<option value="">Selecteer organisatie-eenheid…</option>'+organizationUnits.map(unit=>{
+  const depth=(()=>{let n=0,p=unit;while(p?.parent_id&&n<5){p=organizationUnits.find(x=>x.id===p.parent_id);n++;}return n;})();
+  return '<option value="'+esc(unit.id)+'">'+('　'.repeat(depth))+esc(unit.name)+' · '+esc(typeLabel[unit.unit_type]||unit.unit_type)+'</option>';
+ }).join('');
+ if(previous&&organizationUnits.some(x=>x.id===previous))select.value=previous;
+ $('source-mapping-count').textContent=sourceMappings.length+' koppelingen';
+ $('source-map-rows').innerHTML=sourceMappings.map(row=>'<tr><td><b>'+esc(row.organization_name)+'</b><small>'+esc(typeLabel[row.unit_type]||row.unit_type)+'</small></td><td>'+esc(row.source_system.toUpperCase())+'</td><td><code>'+esc(row.source_id)+'</code></td><td>'+esc(row.source_label||'—')+'</td><td>'+(Number(row.active)===1?'Actief':'Inactief')+'</td><td><button class="small-btn danger" data-source-map-delete data-unit="'+esc(row.organization_unit_id)+'" data-system="'+esc(row.source_system)+'" data-source-id="'+esc(row.source_id)+'">Verwijderen</button></td></tr>').join('')||'<tr><td colspan="6" class="empty-row">Nog geen officiële bron-ID’s gekoppeld.</td></tr>';
+}
+
 function renderEducation(){
  const classes=education.classes||[], campuses=education.campuses||[], years=education.school_years||[];
  $('class-count').textContent=classes.length;
@@ -139,7 +156,7 @@ async function start(){
   else if(availableContexts.length>1){
    selectedOrganizationUnit=null;
    if(data.superadmin){dashboardApps=data.applications||[];$('message').textContent='Superadministrator: alle actieve modules van alle besturen en scholen zijn zichtbaar. Kies een organisatiecontext om een module te openen.';}
-   else{$('message').textContent='Kies de organisatiecontext waarin je wilt werken. Je ziet alleen toepassingen waarvoor je daar expliciet toegang hebt.';dashboardApps=[];}
+   else{$('message').textContent='Kies de organisatiecontext waarin je wilt werken. Je ziet de bovenliggende niveaus en de onderliggende niveaus binnen je toegewezen organisatiebereik. Gegevens van andere scholen blijven afgeschermd.';dashboardApps=[];}
    renderApps();
   }
   else if(data.superadmin){selectedOrganizationUnit=null;dashboardApps=data.applications||[];$('message').textContent='Superadministrator: alle actieve modules zijn zichtbaar. Kies een organisatiecontext om een module te openen.';renderApps();}
@@ -155,7 +172,7 @@ async function start(){
 }
 let pendingAppTarget='';
 $('organization-context').addEventListener('change',async e=>{if(!e.target.value){selectedOrganizationUnit=null;if(me?.superadmin){dashboardApps=me.applications||dashboardApps;}else{dashboardApps=[];}renderApps();return;}try{await selectOrganizationContext(e.target.value);if(pendingAppTarget){const target=pendingAppTarget;pendingAppTarget='';window.location.assign(contextUrl(target));}}catch(error){notice(error.message,true);}});
-$('apps').addEventListener('click',e=>{const card=e.target.closest('[data-app-target]');if(!card||selectedOrganizationUnit)return;e.preventDefault();pendingAppTarget=card.dataset.appTarget;$('context-picker').classList.remove('hidden');$('message').textContent='Kies de school, campus of het bestuur waarin je deze toepassing wilt openen. Daarna opent de gekozen toepassing automatisch.';$('context-picker').scrollIntoView({behavior:'smooth',block:'center'});$('organization-context').focus();});
+$('apps').addEventListener('click',e=>{const card=e.target.closest('[data-app-target]');if(!card||selectedOrganizationUnit)return;e.preventDefault();pendingAppTarget=card.dataset.appTarget;$('context-picker').classList.remove('hidden');$('message').textContent='Kies een organisatiecontext binnen je toegewezen bereik. Bovenliggende niveaus tonen uitsluitend gegevens binnen je eigen bereik. Daarna opent de gekozen toepassing automatisch.';$('context-picker').scrollIntoView({behavior:'smooth',block:'center'});$('organization-context').focus();});
 
 $('admin-nav').addEventListener('click',()=>{$('admin').scrollIntoView({behavior:'smooth'});});
 $('matrix-search').addEventListener('input',renderRightsMatrix);
@@ -169,6 +186,24 @@ $('rights-matrix').addEventListener('change',async e=>{
  }catch(err){input.checked=!checked;input.disabled=false;notice(err.message,true);}
 });
 
+
+$('source-map-save').addEventListener('click',async()=>{
+ try{
+  const payload={organizationUnitId:$('source-map-unit').value,sourceSystem:$('source-map-system').value,sourceId:$('source-map-id').value.trim(),sourceLabel:$('source-map-label').value.trim()};
+  if(!payload.organizationUnitId||!payload.sourceId)throw new Error('Kies een organisatie-eenheid en vul het officiële bron-ID in.');
+  await api('/api/admin/source-mappings',{method:'POST',body:JSON.stringify(payload)});
+  $('source-map-id').value='';$('source-map-label').value='';
+  await loadAdmin();notice('Officiële bronkoppeling opgeslagen. De gegevensfiltering kan deze organisatie nu afschermen.');
+ }catch(error){notice(error.message,true);}
+});
+$('source-map-rows').addEventListener('click',async event=>{
+ const button=event.target.closest('[data-source-map-delete]');if(!button)return;
+ if(!confirm('Deze bronkoppeling verwijderen? De bijbehorende brondata wordt daarna voor niet-superadmins afgeschermd.'))return;
+ try{
+  const query=new URLSearchParams({organizationUnitId:button.dataset.unit,sourceSystem:button.dataset.system,sourceId:button.dataset.sourceId});
+  await api('/api/admin/source-mappings?'+query.toString(),{method:'DELETE'});await loadAdmin();notice('Bronkoppeling verwijderd.');
+ }catch(error){notice(error.message,true);}
+});
 $('user-list').addEventListener('click',e=>{const b=e.target.closest('[data-user]');if(b){selectedUser=b.dataset.user;renderAdmin();}});
 $('app-select').addEventListener('change',e=>{selectedApp=e.target.value;editingRole=null;renderAdmin();});
 $('save-audience').addEventListener('click',async()=>{try{await api('/api/admin/applications',{method:'POST',body:JSON.stringify({id:selectedApp,accessAudience:$('access-audience').value.trim()})});await loadAdmin();notice('Cloudflare Access-koppeling opgeslagen.');}catch(e){notice(e.message,true);}});
