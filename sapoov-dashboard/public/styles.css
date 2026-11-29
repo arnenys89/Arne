@@ -111,3 +111,31 @@ html,body{height:100%;overflow:hidden}
 .membership-form>div small{font-size:11px}
 .membership-form .primary-btn{min-height:42px;white-space:nowrap}
 @media(max-width:850px){.membership-form{grid-template-columns:1fr}}
+
+
+/* Dashboard shortcuts */
+.shortcut-workspace{margin:28px 0 42px}
+.shortcut-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin-bottom:16px}
+.shortcut-heading h2{font-size:23px;font-weight:400;margin:0 0 7px}
+.shortcut-heading .eyebrow{margin-bottom:7px}
+.shortcut-cards{margin-bottom:18px}
+.shortcut-card{position:relative;display:flex;flex-direction:column;min-height:145px;border:1px solid #e8e5dc;background:#fff;padding:0}
+.shortcut-card-link{display:block;color:inherit;text-decoration:none;padding:18px 18px 14px;flex:1;min-width:0}
+.shortcut-card-link:hover h3{color:#8a6c00}
+.shortcut-card-link .app-icon{display:flex;align-items:center;justify-content:center;width:42px;height:42px;margin-bottom:13px;border-radius:9px;background:#f7f2df;color:#6b5600}
+.shortcut-card-link .app-icon svg{width:22px;height:22px}
+.shortcut-card-link h3{font-size:14px;font-weight:600;margin:0 0 6px}
+.shortcut-card-link p{font-size:11px;color:#777;margin:0;line-height:1.45;overflow-wrap:anywhere}
+.shortcut-card-meta{font-size:9px;color:#8a6c00;padding:0 18px 12px;text-transform:uppercase;letter-spacing:.05em}
+.shortcut-card-actions{position:absolute;right:9px;top:9px;display:flex;gap:5px}
+.shortcut-card-actions button{border:1px solid #e6e2d7;background:#fff;color:#666;width:28px;height:28px;border-radius:4px;cursor:pointer;font-size:12px}
+.shortcut-card-actions button:hover{background:#f7f2df;color:#5d4b00}
+.shortcut-editor{margin:18px 0;padding:20px}
+.shortcut-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:14px 0 18px}
+.shortcut-form-grid label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600;color:#444}
+.shortcut-form-grid .field{width:100%;min-width:0}
+.shortcut-form-grid select[multiple]{min-height:115px;padding:7px}
+.shortcut-form-grid small{font-weight:300;font-size:10px;line-height:1.4}
+.shortcut-editor .button-row{display:flex;gap:8px;align-items:center}
+.shortcut-editor-note{font-size:11px}
+@media(max-width:720px){.shortcut-heading{align-items:flex-start;flex-direction:column}.shortcut-form-grid{grid-template-columns:1fr}.shortcut-editor{padding:14px}}
