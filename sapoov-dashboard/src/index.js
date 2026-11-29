@@ -164,6 +164,12 @@ export function validateIndicatorContract(input) {
   if(dimensions.length>30||dimensions.some(x=>x.length>80))errors.push('Geef maximaal 30 dimensies op (maximaal 80 tekens per dimensie).');
   return {ok:errors.length===0,errors,contract:{code,name,domain:String(value.domain||'Algemeen').slice(0,80),description:String(value.description||'').slice(0,2000),definition:String(value.definition||'').slice(0,4000),source_name:String(value.source_name||'').slice(0,200),source_url:String(value.source_url||'').slice(0,1000),source_version:String(value.source_version||'').slice(0,120),unit:String(value.unit||'').slice(0,100),population:String(value.population||'').slice(0,1000),period_type:String(value.period_type||'').slice(0,120),organization_level:organizationLevel,aggregation_rule:aggregation,numerator_field:String(value.numerator_field||'').slice(0,120),denominator_field:String(value.denominator_field||'').slice(0,120),value_field:String(value.value_field||'').slice(0,120),weight_field:String(value.weight_field||'').slice(0,120),dimensions,privacy_rule:String(value.privacy_rule||'').slice(0,1000)}};
 }
+export function validateDatasetEvidence(evidence={}) {
+  const required=['source_verified','definition_verified','population_verified','period_verified','unit_verified','completeness_verified','organization_mapping_verified','aggregation_verified','privacy_verified'];
+  const missing=required.filter(key=>evidence[key]!==true);
+  return {ok:missing.length===0,missing};
+}
+
 export function validateIndicatorEvidence(evidence={}) {
   const required=['source_verified','schema_verified','definition_verified','population_verified','period_verified','aggregation_verified','organization_mapping_verified','privacy_verified'];
   const missing=required.filter(key=>evidence[key]!==true);
@@ -440,6 +446,28 @@ export default {
         .bind(c.code,c.name,c.domain,c.description,c.definition,c.source_name,c.source_url,c.source_version,c.unit,c.population,c.period_type,c.organization_level,c.aggregation_rule,c.numerator_field,c.denominator_field,c.value_field,c.weight_field,JSON.stringify(c.dimensions),c.privacy_rule,status,owner,user.id).run();
       await audit(env.DB,user,'data.indicator.save','datawijsheid_indicator',c.code,{owner_unit_id:owner,quality_status:status});
       return json({code:c.code,name:c.name,quality_status:status},201);
+    }
+
+
+    const datasetValidationMatch=path.match(/^\/api\/datawijsheid\/datasets\/([a-zA-Z0-9-]+)\/valideren$/);
+    if(method==='POST'&&datasetValidationMatch){
+      const data=await bodyJson(request),unitId=String(data?.organizationUnitId||'');
+      const scope=await resolveApplicationScope(env.DB,user.id,'datawijsheid',unitId,superadmin);
+      if(!scope)return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
+      if(!superadmin&&!scope.roles.some(role=>role.permissions.includes('*')||role.permissions.includes('data.manage')))return json({error:'Je hebt geen recht om datasets inhoudelijk te valideren.'},403);
+      const evidence=validateDatasetEvidence(data?.evidence||{});
+      if(!evidence.ok)return json({error:'De dataset kan nog niet als inhoudelijk gevalideerd worden gepubliceerd.',missing:evidence.missing},400);
+      const allowedJson=JSON.stringify(scope.unitIds);
+      const dataset=await env.DB.prepare("SELECT id,name,domain,period_label,aggregation_level FROM datawijsheid_datasets WHERE id=? AND owner_unit_id IN (SELECT value FROM json_each(?))")
+        .bind(datasetValidationMatch[1],allowedJson).first();
+      if(!dataset)return json({error:'Dataset niet gevonden binnen je gegevensbereik.'},404);
+      const siblings=await env.DB.prepare("SELECT id FROM datawijsheid_datasets WHERE name=? AND domain=? AND period_label=? AND aggregation_level=? AND owner_unit_id IN (SELECT value FROM json_each(?))")
+        .bind(dataset.name,dataset.domain,dataset.period_label,dataset.aggregation_level,allowedJson).all();
+      const statements=(siblings.results||[]).map(row=>env.DB.prepare("UPDATE datawijsheid_datasets SET quality_status='validated',validation_json=?,validated_by=?,validated_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=?")
+        .bind(JSON.stringify(data.evidence),user.id,row.id));
+      for(let offset=0;offset<statements.length;offset+=100)await env.DB.batch(statements.slice(offset,offset+100));
+      await audit(env.DB,user,'data.dataset.validate','datawijsheid_dataset',dataset.id,{validatedDatasetIds:(siblings.results||[]).map(row=>row.id),evidence:data.evidence});
+      return json({id:dataset.id,validated_count:(siblings.results||[]).length,quality_status:'validated',validated_at:new Date().toISOString()});
     }
 
     const datasetRowsMatch=path.match(/^\/api\/datawijsheid\/datasets\/([a-zA-Z0-9-]+)\/rows$/);
