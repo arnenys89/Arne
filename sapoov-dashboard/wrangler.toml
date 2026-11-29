@@ -16,3 +16,7 @@ migrations_dir = "migrations"
 [assets]
 directory = "./public"
 binding = "ASSETS"
+
+[[r2_buckets]]
+binding = "PRINT_FILES"
+bucket_name = "sapoov-drukkerij-files"
