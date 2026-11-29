@@ -521,7 +521,7 @@ export default {
         if(!object)return json({error:'Het oorspronkelijke PDF-bestand is niet beschikbaar.'},404);
         const asciiName=job.original_filename.replace(/[^a-zA-Z0-9._ -]/g,'_');
         await recordPrintEvent(job.id,'file.opened',{filename:job.original_filename});
-        return new Response(object.body,{headers:{'content-type':'application/pdf','content-disposition':"inline; filename=\\""+asciiName+"\\"; filename*=UTF-8''"+encodeURIComponent(job.original_filename),'cache-control':'private, no-store','x-content-type-options':'nosniff'}});
+        return new Response(object.body,{headers:{'content-type':'application/pdf','content-disposition':`inline; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(job.original_filename)}`,'cache-control':'private, no-store','x-content-type-options':'nosniff'}});
       }
 
       const statusPrefix='/api/drukkerij/jobs/',statusSuffix='/status';
