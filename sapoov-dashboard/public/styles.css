@@ -102,3 +102,12 @@ html,body{height:100%;overflow:hidden}
 @media(max-width:620px){.source-mapping-form{grid-template-columns:1fr}.source-mapping-panel{padding:14px}}
 
 .matrix-unverified{display:block;color:#9a6b00;font-size:8px;line-height:1;margin-top:3px;font-weight:700;text-transform:uppercase}
+
+.membership-panel{margin:18px 0;padding:20px}
+.membership-form{display:grid;grid-template-columns:1.3fr 1.4fr auto;gap:14px;align-items:end;margin:16px 0}
+.membership-form label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600}
+.membership-form>div{display:flex;flex-direction:column;gap:4px;font-size:12px}
+.membership-form>div strong{font-size:14px}
+.membership-form>div small{font-size:11px}
+.membership-form .primary-btn{min-height:42px;white-space:nowrap}
+@media(max-width:850px){.membership-form{grid-template-columns:1fr}}
