@@ -140,7 +140,7 @@ class Migration0008Tests(unittest.TestCase):
         ).fetchone()
         self.assertEqual(role_scope, ('school-richtpunt-ninove-zottegem', 1))
         legacy_role_scope = self.db.execute(
-            "SELECT organization_unit_id, scope_verified FROM user_application_role_scopes WHERE user_id='u-legacy'"
+            "SELECT organization_unit_id, scope_verified FROM user_application_role_scopes WHERE user_id='u-unrelated'"
         ).fetchone()
         self.assertEqual(legacy_role_scope, ('schoolbestuur-provinciebestuur-oost-vlaanderen', 0))
         audit_count = self.db.execute(
