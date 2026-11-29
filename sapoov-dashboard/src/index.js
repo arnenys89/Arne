@@ -204,17 +204,17 @@ export default {
       if(!superadmin&&(!access||Number(access.enabled)!==1))return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
       if(!env.ONDERWIJS_API_KEY)return json({error:'De Vlaamse onderwijs-API is nog niet geconfigureerd in SAPOV. Voeg ONDERWIJS_API_KEY als Worker-secret toe.'},503);
       const sources={
-        instellingen:'https://onderwijs.api.vlaanderen.be/instellingsgegevens/instelling/v2',
-        locaties:'https://onderwijs.api.vlaanderen.be/instellingsgegevens/instellingslocatie/v1',
-        'aanbod-so':'https://onderwijs.api.vlaanderen.be/instellingsgegevens/onderwijsaanbod_so/v2',
-        'aanbod-bao':'https://onderwijs.api.vlaanderen.be/instellingsgegevens/onderwijsaanbod_bao/v2'
+        instellingen:'https://onderwijs.api.vlaanderen.be/instellingsgegevens/instelling/v2/instelling',
+        locaties:'https://onderwijs.api.vlaanderen.be/instellingsgegevens/instellingslocatie/v1/instellingslocatie',
+        'aanbod-so':'https://onderwijs.api.vlaanderen.be/instellingsgegevens/onderwijsaanbod_so/v2/administratievegroep',
+        'aanbod-bao':'https://onderwijs.api.vlaanderen.be/instellingsgegevens/onderwijsaanbod_bao/v2/administratievegroep'
       };
       const source=sources[url.searchParams.get('bron')];
       if(!source)return json({error:'Onbekende gegevensbron.'},400);
       const upstreamUrl=new URL(source);
       for(const [key,value] of url.searchParams)if(!['bron','organizationUnitId'].includes(key))upstreamUrl.searchParams.set(key,value);
       try{
-        const upstream=await fetch(upstreamUrl.toString(),{headers:{'Ocp-Apim-Subscription-Key':env.ONDERWIJS_API_KEY,'Accept':'application/json'},cf:{cacheTtl:900,cacheEverything:true}});
+        const upstream=await fetch(upstreamUrl.toString(),{headers:{'x-api-key':env.ONDERWIJS_API_KEY,'Accept':'application/json'},cf:{cacheTtl:900,cacheEverything:true}});
         const body=await upstream.text();
         return new Response(body,{status:upstream.status,headers:{'content-type':upstream.headers.get('content-type')||'application/json; charset=utf-8','cache-control':'private, max-age=300'}});
       }catch{return json({error:'De verbinding met de Vlaamse onderwijs-API is mislukt.'},502);}
