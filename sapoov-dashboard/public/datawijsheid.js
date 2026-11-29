@@ -21,7 +21,7 @@ async function init(){
 }
 function unwrapApiPayload(payload){
  if(Array.isArray(payload))return payload;
- for(const k of ['items','value','results','resultaten','data','instellingen','instellingslocaties','onderwijsaanbod'])if(Array.isArray(payload?.[k]))return payload[k];
+ for(const value of Object.values(payload||{}))if(Array.isArray(value))return value;
  return payload&&typeof payload==='object'?[payload]:[];
 }
 function loadApiSource(source){
@@ -48,7 +48,7 @@ async function loadAnalysisDatasets(){
  const response=await fetch('/api/datawijsheid/datasets?organizationUnitId='+encodeURIComponent(unit));
  const data=await response.json();if(!response.ok)throw new Error(data.error||'Datasets niet beschikbaar.');
  const select=$('dw-analysis-dataset'),old=select.value;
- select.innerHTML='<option value="">Selecteer een dataset</option>'+(data.datasets||[]).map(d=>'<option value="'+esc(d.id)+'">'+esc(d.name)+' · '+esc(d.period_label||d.domain)+'</option>').join('');
+ select.innerHTML='<option value="">Selecteer een dataset</option>'+(data.datasets||[]).map(d=>'<option value="'+esc(d.id)+'">'+esc(d.name)+' · '+esc(d.period_label||d.domain)+(Number(d.contributing_datasets)>1?' · '+d.contributing_datasets+' instellingen':'')+'</option>').join('');
  if((data.datasets||[]).some(d=>d.id===old))select.value=old;
 }
 async function loadAnalysisRows(datasetId){
@@ -89,7 +89,7 @@ async function loadSavedDatasets(){
  try{
   const response=await fetch('/api/datawijsheid/datasets?organizationUnitId='+encodeURIComponent(unit));
   const data=await response.json();if(!response.ok)throw new Error(data.error||'Datasets niet beschikbaar.');
-  $('dw-saved-datasets').innerHTML=data.datasets?.length?'<div class="dw-saved-list">'+data.datasets.map(d=>'<div class="dw-saved-item"><b>'+esc(d.name)+'</b><span>'+esc(d.domain)+' · '+esc(d.period_label||'Geen periode')+'</span><small>'+Number(d.row_count||0).toLocaleString('nl-BE')+' rijen · '+esc(d.aggregation_level)+'</small></div>').join('')+'</div>':'<p class="dw-empty">Er zijn nog geen eigen datasets toegevoegd aan deze organisatiecontext.</p>';
+  $('dw-saved-datasets').innerHTML=data.datasets?.length?'<div class="dw-saved-list">'+data.datasets.map(d=>'<div class="dw-saved-item"><b>'+esc(d.name)+'</b><span>'+esc(d.domain)+' · '+esc(d.period_label||'Geen periode')+'</span><small>'+Number(d.row_count||0).toLocaleString('nl-BE')+' rijen · '+esc(d.aggregation_level)+(Number(d.contributing_datasets)>1?' · '+d.contributing_datasets+' instellingen':'')+'</small><small>'+esc(d.owner_name||'')+'</small></div>').join('')+'</div>':'<p class="dw-empty">Er zijn nog geen eigen datasets toegevoegd aan deze organisatiecontext.</p>';
  }catch(error){$('dw-saved-datasets').innerHTML='<div class="dw-api-error">'+esc(error.message)+'</div>';}
 }
 function parseUploadCsv(text){
