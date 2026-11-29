@@ -514,9 +514,9 @@ export default {
         const job=await env.DB.prepare('SELECT * FROM print_jobs WHERE id=?').bind(fileId).first();
         if(!job)return json({error:'Drukwerkopdracht niet gevonden.'},404);
         const campus=await campusFor(scope,job.campus_id);
-        const own=job.user_id===user.id&&hasPrintPermission(scope,'print.file.read_own');
+        const own=Boolean(campus)&&job.user_id===user.id&&hasPrintPermission(scope,'print.file.read_own');
         const campusAccess=campus&&hasPrintPermission(scope,'print.file.read_campus',campus.organization_unit_id);
-        const allAccess=hasPrintPermission(scope,'print.file.read_all');
+        const allAccess=Boolean(campus)&&hasPrintPermission(scope,'print.file.read_all');
         if(!own&&!campusAccess&&!allAccess)return json({error:'Je mag dit bestand niet openen.'},403);
         const object=await env.PRINT_FILES?.get(job.file_key);
         if(!object)return json({error:'Het oorspronkelijke PDF-bestand is niet beschikbaar.'},404);
