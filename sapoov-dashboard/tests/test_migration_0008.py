@@ -96,17 +96,20 @@ class Migration0008Tests(unittest.TestCase):
               ('school-richtpunt-ninove-zottegem', 'schoolbestuur-provinciebestuur-oost-vlaanderen', 'school', 'Richtpunt campus Ninove-Zottegem');
             INSERT INTO users(id,email,status) VALUES
               ('u-richtpunt','leerkracht@richtpuntninovezottegem.be','active'),
-              ('u-legacy','oude@ptiz.be','active');
+              ('u-ptiz','arne.nys@ptiz.be','active'),
+              ('u-unrelated','oude@example.org','active');
             INSERT INTO user_application_access_scopes
               (user_id,application_id,organization_unit_id,enabled,updated_by)
               VALUES
               ('u-richtpunt','datawijsheid','schoolbestuur-provinciebestuur-oost-vlaanderen',1,'legacy'),
-              ('u-legacy','datawijsheid','schoolbestuur-provinciebestuur-oost-vlaanderen',1,'legacy');
+              ('u-ptiz','datawijsheid','schoolbestuur-provinciebestuur-oost-vlaanderen',1,'legacy'),
+              ('u-unrelated','datawijsheid','schoolbestuur-provinciebestuur-oost-vlaanderen',1,'legacy');
             INSERT INTO user_application_role_scopes
               (user_id,application_id,role_id,organization_unit_id,enabled,updated_by)
               VALUES
               ('u-richtpunt','datawijsheid','datawijsheid-lezer','schoolbestuur-provinciebestuur-oost-vlaanderen',1,'legacy'),
-              ('u-legacy','datawijsheid','datawijsheid-lezer','schoolbestuur-provinciebestuur-oost-vlaanderen',1,'legacy');
+              ('u-ptiz','datawijsheid','datawijsheid-lezer','schoolbestuur-provinciebestuur-oost-vlaanderen',1,'legacy'),
+              ('u-unrelated','datawijsheid','datawijsheid-lezer','schoolbestuur-provinciebestuur-oost-vlaanderen',1,'legacy');
         """)
         self.db.executescript(BOOTSTRAP_MIGRATION.read_text(encoding="utf-8"))
 
@@ -114,17 +117,21 @@ class Migration0008Tests(unittest.TestCase):
             "SELECT organization_unit_id, enabled, scope_verified FROM user_organization_memberships WHERE user_id='u-richtpunt'"
         ).fetchone()
         self.assertEqual(membership, ('school-richtpunt-ninove-zottegem', 1, 1))
-        legacy_membership = self.db.execute(
-            "SELECT COUNT(*) FROM user_organization_memberships WHERE user_id='u-legacy'"
+        ptiz_membership = self.db.execute(
+            "SELECT organization_unit_id, enabled, scope_verified FROM user_organization_memberships WHERE user_id='u-ptiz'"
+        ).fetchone()
+        self.assertEqual(ptiz_membership, ('school-richtpunt-ninove-zottegem', 1, 1))
+        unrelated_membership = self.db.execute(
+            "SELECT COUNT(*) FROM user_organization_memberships WHERE user_id='u-unrelated'"
         ).fetchone()[0]
-        self.assertEqual(legacy_membership, 0)
+        self.assertEqual(unrelated_membership, 0)
 
         school_scope = self.db.execute(
             "SELECT organization_unit_id, scope_verified FROM user_application_access_scopes WHERE user_id='u-richtpunt'"
         ).fetchone()
         self.assertEqual(school_scope, ('school-richtpunt-ninove-zottegem', 1))
         legacy_scope = self.db.execute(
-            "SELECT organization_unit_id, scope_verified FROM user_application_access_scopes WHERE user_id='u-legacy'"
+            "SELECT organization_unit_id, scope_verified FROM user_application_access_scopes WHERE user_id='u-unrelated'"
         ).fetchone()
         self.assertEqual(legacy_scope, ('schoolbestuur-provinciebestuur-oost-vlaanderen', 0))
 
