@@ -45,7 +45,7 @@ class Migration0008Tests(unittest.TestCase):
                 updated_by TEXT NOT NULL,
                 updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
-            INSERT INTO users VALUES ('u1', 'school@example.test');
+            INSERT INTO users(id,email) VALUES ('u1', 'school@example.test');
             INSERT INTO applications VALUES ('datawijsheid', 'Datawijsheid');
             INSERT INTO organization_units VALUES ('school-a', NULL, 'school', 'School A');
             INSERT INTO user_application_access_scopes
