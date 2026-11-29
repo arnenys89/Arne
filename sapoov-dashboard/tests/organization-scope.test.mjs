@@ -74,7 +74,7 @@ test('superadmin kan alle organisatie-eenheden openen', () => {
 });
 
 test('CSV source filtering keeps only authorized institution numbers', () => {
-  const csv = 'NUMMER_INSTELLING,NAAM_INSTELLING\\r\\n1001,School A\\r\\n2002,School B\\r\\n';
+  const csv = 'NUMMER_INSTELLING,NAAM_INSTELLING\r\n1001,School A\r\n2002,School B\r\n';
   const filtered = filterCsvToSourceIds(csv, ['1001']);
   assert.ok(filtered);
   assert.equal(filtered.rows, 1);
@@ -83,7 +83,7 @@ test('CSV source filtering keeps only authorized institution numbers', () => {
 });
 
 test('CSV filtering fails closed when there is no recognizable institution key', () => {
-  assert.equal(filterCsvToSourceIds('NAAM,GEMEENTE\\r\\nSchool A,Ninove\\r\\n', ['1001']), null);
+  assert.equal(filterCsvToSourceIds('NAAM,GEMEENTE\r\nSchool A,Ninove\r\n', ['1001']), null);
 });
 
 test('JSON filtering removes unassigned schools even in nested envelopes', () => {
