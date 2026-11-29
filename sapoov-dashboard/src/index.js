@@ -268,53 +268,58 @@ export default {
     const datasetRowsMatch=path.match(/^\/api\/datawijsheid\/datasets\/([a-zA-Z0-9-]+)\/rows$/);
     if(method==='GET'&&datasetRowsMatch){
       const unitId=url.searchParams.get('organizationUnitId')||'',datasetId=datasetRowsMatch[1];
-      const access=unitId?await env.DB.prepare("SELECT enabled FROM user_application_access_scopes WHERE user_id=? AND application_id='datawijsheid' AND organization_unit_id=?").bind(user.id,unitId).first():null;
-      if(!superadmin&&(!access||Number(access.enabled)!==1))return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
-      const dataset=await env.DB.prepare(`WITH RECURSIVE tree(id) AS (SELECT ? UNION ALL SELECT child.id FROM organization_units child JOIN tree parent ON child.parent_id=parent.id WHERE child.active=1)
-        SELECT d.id,d.name,d.domain,d.period_label,d.aggregation_level,d.schema_json FROM datawijsheid_datasets d JOIN tree t ON t.id=d.owner_unit_id WHERE d.id=?`).bind(unitId,datasetId).first();
-      if(!dataset)return json({error:'Dataset niet gevonden binnen deze organisatiecontext.'},404);
-      const siblings=await env.DB.prepare(`WITH RECURSIVE tree(id) AS (SELECT ? UNION ALL SELECT child.id FROM organization_units child JOIN tree parent ON child.parent_id=parent.id WHERE child.active=1)
-        SELECT d.id,d.schema_json FROM datawijsheid_datasets d JOIN tree t ON t.id=d.owner_unit_id
-        WHERE d.name=? AND d.domain=? AND d.period_label=? AND d.aggregation_level=?`).bind(unitId,dataset.name,dataset.domain,dataset.period_label,dataset.aggregation_level).all();
+      const scope=await resolveApplicationScope(env.DB,user.id,'datawijsheid',unitId,superadmin);
+      if(!scope)return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
+      const allowedJson=JSON.stringify(scope.unitIds);
+      const dataset=await env.DB.prepare(`SELECT d.id,d.name,d.domain,d.period_label,d.aggregation_level,d.schema_json
+        FROM datawijsheid_datasets d WHERE d.id=? AND d.owner_unit_id IN (SELECT value FROM json_each(?))`).bind(datasetId,allowedJson).first();
+      if(!dataset)return json({error:'Dataset niet gevonden binnen je gegevensbereik.'},404);
+      const siblings=await env.DB.prepare(`SELECT d.id,d.schema_json FROM datawijsheid_datasets d
+        WHERE d.owner_unit_id IN (SELECT value FROM json_each(?)) AND d.name=? AND d.domain=? AND d.period_label=? AND d.aggregation_level=?`)
+        .bind(allowedJson,dataset.name,dataset.domain,dataset.period_label,dataset.aggregation_level).all();
       const schemas=[...new Set((siblings.results||[]).map(row=>row.schema_json))];
       if(schemas.length>1)return json({error:'De datasets met dezelfde naam hebben verschillende kolomstructuren. Maak de kolomnamen gelijk om ze op hoger niveau te combineren.'},409);
-      const result=await env.DB.prepare(`WITH RECURSIVE tree(id) AS (SELECT ? UNION ALL SELECT child.id FROM organization_units child JOIN tree parent ON child.parent_id=parent.id WHERE child.active=1)
-        SELECT r.row_json,u.name AS organization_name FROM datawijsheid_rows r JOIN datawijsheid_datasets d ON d.id=r.dataset_id JOIN tree t ON t.id=d.owner_unit_id
-        LEFT JOIN organization_units u ON u.id=d.owner_unit_id WHERE d.name=? AND d.domain=? AND d.period_label=? AND d.aggregation_level=? ORDER BY u.name LIMIT 20000`).bind(unitId,dataset.name,dataset.domain,dataset.period_label,dataset.aggregation_level).all();
+      const result=await env.DB.prepare(`SELECT r.row_json,u.name AS organization_name FROM datawijsheid_rows r
+        JOIN datawijsheid_datasets d ON d.id=r.dataset_id
+        LEFT JOIN organization_units u ON u.id=d.owner_unit_id
+        WHERE d.owner_unit_id IN (SELECT value FROM json_each(?)) AND d.name=? AND d.domain=? AND d.period_label=? AND d.aggregation_level=?
+        ORDER BY u.name LIMIT 20000`).bind(allowedJson,dataset.name,dataset.domain,dataset.period_label,dataset.aggregation_level).all();
       const rows=(result.results||[]).map(item=>({...JSON.parse(item.row_json),__organization:item.organization_name||'Onbekend'}));
-      return json({dataset:{id:dataset.id,name:dataset.name,combined_datasets:(siblings.results||[]).length},headers:JSON.parse(dataset.schema_json||'[]'),rows});
+      return json({dataset:{id:dataset.id,name:dataset.name,combined_datasets:(siblings.results||[]).length},headers:JSON.parse(dataset.schema_json||'[]'),rows,scopeRoots:scope.roots});
     }
 
     if (path==='/api/datawijsheid/datasets' && method==='GET') {
       const unitId=url.searchParams.get('organizationUnitId')||'';
-      const access=unitId?await env.DB.prepare("SELECT enabled FROM user_application_access_scopes WHERE user_id=? AND application_id='datawijsheid' AND organization_unit_id=?").bind(user.id,unitId).first():null;
-      if(!superadmin&&(!access||Number(access.enabled)!==1))return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
-      const result=await env.DB.prepare(`WITH RECURSIVE tree(id) AS (SELECT ? UNION ALL SELECT child.id FROM organization_units child JOIN tree parent ON child.parent_id=parent.id WHERE child.active=1)
-        SELECT MIN(d.id) AS id,d.name,d.description,d.domain,d.source_name,d.period_label,d.aggregation_level,SUM(d.row_count) AS row_count,COUNT(*) AS contributing_datasets,
+      const scope=await resolveApplicationScope(env.DB,user.id,'datawijsheid',unitId,superadmin);
+      if(!scope)return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
+      const result=await env.DB.prepare(`SELECT MIN(d.id) AS id,d.name,d.description,d.domain,d.source_name,d.period_label,d.aggregation_level,SUM(d.row_count) AS row_count,COUNT(*) AS contributing_datasets,
         MAX(d.quality_status) AS quality_status,MAX(d.created_at) AS created_at,GROUP_CONCAT(DISTINCT u.name) AS owner_name
-        FROM datawijsheid_datasets d JOIN tree t ON t.id=d.owner_unit_id LEFT JOIN organization_units u ON u.id=d.owner_unit_id
-        GROUP BY d.name,d.domain,d.period_label,d.aggregation_level ORDER BY MAX(d.created_at) DESC`).bind(unitId).all();
-      return json({datasets:result.results||[]});
+        FROM datawijsheid_datasets d LEFT JOIN organization_units u ON u.id=d.owner_unit_id
+        WHERE d.owner_unit_id IN (SELECT value FROM json_each(?))
+        GROUP BY d.name,d.domain,d.period_label,d.aggregation_level ORDER BY MAX(d.created_at) DESC`).bind(JSON.stringify(scope.unitIds)).all();
+      return json({datasets:result.results||[],scopeRoots:scope.roots});
     }
 
     if (path==='/api/datawijsheid/datasets' && method==='POST') {
       const data=await bodyJson(request);
-      const unitId=String(data?.organizationUnitId||'');
-      const access=unitId?await env.DB.prepare("SELECT enabled FROM user_application_access_scopes WHERE user_id=? AND application_id='datawijsheid' AND organization_unit_id=?").bind(user.id,unitId).first():null;
-      if(!superadmin&&(!access||Number(access.enabled)!==1))return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
+      const requestedUnitId=String(data?.organizationUnitId||'');
+      const scope=await resolveApplicationScope(env.DB,user.id,'datawijsheid',requestedUnitId,superadmin);
+      if(!scope)return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
+      if(scope.roots.length!==1)return json({error:'Kies eerst één concrete school of campus om een eigen dataset te importeren. Je hebt meerdere afzonderlijke gegevensbereiken.'},409);
+      const ownerUnitId=scope.roots[0];
       const name=String(data?.name||'').trim(),domain=String(data?.domain||'Algemeen'),period=String(data?.period_label||'').trim(),level=String(data?.aggregation_level||'locatie');
       const rows=Array.isArray(data?.rows)?data.rows:[];
-      if(!name||!unitId||!rows.length)return json({error:'Datasetnaam, organisatiecontext en gegevensrijen zijn verplicht.'},400);
+      if(!name||!requestedUnitId||!rows.length)return json({error:'Datasetnaam, organisatiecontext en gegevensrijen zijn verplicht.'},400);
       if(name.length>160||rows.length>5000||!['locatie','school','schoolbestuur','koepel'].includes(level))return json({error:'Ongeldige datasetgegevens. Maximaal 5.000 rijen.'},400);
       const headers=Object.keys(rows[0]||{});
       if(!headers.length||headers.length>80||rows.some(row=>!row||typeof row!=='object'||Array.isArray(row)))return json({error:'De CSV-structuur is ongeldig.'},400);
       const datasetId=id();
       await env.DB.prepare("INSERT INTO datawijsheid_datasets(id,name,description,domain,source_name,period_label,owner_unit_id,aggregation_level,schema_json,row_count,quality_status,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)")
-        .bind(datasetId,name,'Geïmporteerd CSV-bestand',domain,'SAPOV-import',period,unitId,level,JSON.stringify(headers),rows.length,'pending',user.id).run();
-      const statements=rows.map(row=>env.DB.prepare("INSERT INTO datawijsheid_rows(id,dataset_id,organization_unit_id,period_key,row_json) VALUES(?,?,?,?,?)").bind(id(),datasetId,unitId,period,JSON.stringify(row)));
+        .bind(datasetId,name,'Geïmporteerd CSV-bestand',domain,'SAPOV-import',period,ownerUnitId,level,JSON.stringify(headers),rows.length,'pending',user.id).run();
+      const statements=rows.map(row=>env.DB.prepare("INSERT INTO datawijsheid_rows(id,dataset_id,organization_unit_id,period_key,row_json) VALUES(?,?,?,?,?)").bind(id(),datasetId,ownerUnitId,period,JSON.stringify(row)));
       for(let offset=0;offset<statements.length;offset+=100)await env.DB.batch(statements.slice(offset,offset+100));
       await env.DB.prepare("UPDATE datawijsheid_datasets SET quality_status='validated',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(datasetId).run();
-      return json({id:datasetId,name,row_count:rows.length,quality_status:'validated'},201);
+      return json({id:datasetId,name,row_count:rows.length,owner_unit_id:ownerUnitId,quality_status:'validated'},201);
     }
 
     if (method==='GET' && path==='/api/datawijsheid/bron') {
