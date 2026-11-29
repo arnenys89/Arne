@@ -76,13 +76,13 @@ function renderAnalysisChart(){
   const label=String(xKey==='__organization'?(row.__organization||'Onbekend'):row[xKey]??'Onbekend');
   const value=Number(String(row[yKey]??'').replace(',','.'));
   if(!Number.isFinite(value))return;
-  if(type==='scatter')scatter.push({x:label,y:value});
+  if(type==='scatter'){const xValue=Number(String(xKey==='__organization'?(row.__organization||''):row[xKey]??'').replace(',','.'));if(Number.isFinite(xValue))scatter.push({x:xValue,y:value});}
   else totals.set(label,(totals.get(label)||0)+value);
  });
  const chartData=type==='scatter'?{datasets:[{label:yKey,data:scatter,backgroundColor:'#d7ad01'}]}:{labels:[...totals.keys()],datasets:[{label:yKey,data:[...totals.values()],backgroundColor:type==='line'?'rgba(215,173,1,.18)':'#d7ad01',borderColor:'#b18e00',borderWidth:2,tension:.25,fill:type==='line'}]};
  if(dwChart)dwChart.destroy();
- dwChart=new Chart($('dw-analysis-chart'),{type:type==='scatter'?'scatter':type,data:chartData,options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:true}},scales:type==='scatter'?{x:{type:'category',title:{display:true,text:xKey}},y:{beginAtZero:true,title:{display:true,text:yKey}}}:{y:{beginAtZero:true,title:{display:true,text:yKey}}}}});
- $('dw-analysis-status').textContent=type==='scatter'?scatter.length+' meetpunten.':totals.size+' categorieën; waarden opgeteld binnen de geselecteerde organisatiecontext.';
+ dwChart=new Chart($('dw-analysis-chart'),{type:type==='scatter'?'scatter':type,data:chartData,options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:true}},scales:type==='scatter'?{x:{type:'linear',title:{display:true,text:xKey}},y:{beginAtZero:true,title:{display:true,text:yKey}}}:{y:{beginAtZero:true,title:{display:true,text:yKey}}}}});
+ $('dw-analysis-status').textContent=type==='scatter'?scatter.length+' numerieke meetpunten. Alleen numerieke X-waarden worden opgenomen.':totals.size+' categorieën; waarden opgeteld binnen de geselecteerde organisatiecontext.';
 }
 async function loadSavedDatasets(){
  const unit=$('dw-level').value;if(!unit)return;
@@ -118,9 +118,9 @@ async function importDataset(){
  const response=await fetch('/api/datawijsheid/datasets',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
  const data=await response.json();if(!response.ok)throw new Error(data.error||'Importeren is mislukt.');
  $('dw-upload-status').textContent=data.row_count.toLocaleString('nl-BE')+' gegevensrijen succesvol geïmporteerd.';
- $('dw-upload-file').value='';$('dw-upload-name').value='';await loadSavedDatasets();
+ $('dw-upload-file').value='';$('dw-upload-name').value='';await loadSavedDatasets();await loadAnalysisDatasets();
 }
-init();
+const dwReady=init();
 /* Overzicht 1: leerlingenstromen naar een geselecteerde vestigingsplaats */
 let flowMap=null, flowLayer=null, flowRows=[], flowFeatures=[], flowSelected=null, flowLoading=false;
 const flowYears=Array.from({length:10},(_,i)=>2017+i);
@@ -213,4 +213,4 @@ function initFlowTimeline(){
  $('flow-destination').addEventListener('change',renderFlowMap);
  $('flow-level').addEventListener('change',renderFlowMap);
 }
-if($('flow-map')){initFlowMap();initFlowTimeline();loadFlowData();}
+if($('flow-map')){dwReady.then(()=>{initFlowMap();initFlowTimeline();loadFlowData();});}
