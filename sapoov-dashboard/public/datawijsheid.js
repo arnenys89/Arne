@@ -1,3 +1,17 @@
+
+async function loadIndicatorCatalog(){
+ const unit=$('dw-level')?.value;if(!unit)return;
+ const node=$('dw-indicator-list');if(!node)return;
+ node.innerHTML='<p class="dw-empty">Indicatorcatalogus laden…</p>';
+ try{
+  const response=await fetch('/api/datawijsheid/indicatoren?organizationUnitId='+encodeURIComponent(unit));
+  const data=await response.json();if(!response.ok)throw new Error(data.error||'Indicatorcatalogus niet beschikbaar.');
+  const items=data.indicators||[];$('dw-indicator-count').textContent=items.length+' indicator(en)';
+  if(!items.length){node.innerHTML='<p class="dw-empty">Er zijn nog geen indicatorcontracten geregistreerd voor deze organisatiecontext. Nieuwe indicatoren worden pas zichtbaar na registratie door een databeheerder.</p>';return;}
+  node.innerHTML='<div class="dw-table-wrap"><table class="dw-data-table"><thead><tr><th>Indicator</th><th>Definitie en populatie</th><th>Bron</th><th>Eenheid / aggregatie</th><th>Status</th></tr></thead><tbody>'+items.map(item=>'<tr><td><b>'+esc(item.name)+'</b><br><small>'+esc(item.code)+' · '+esc(item.domain)+'</small></td><td>'+esc(item.definition)+'<br><small>Populatie: '+esc(item.population)+' · Periode: '+esc(item.period_type)+'</small></td><td>'+esc(item.source_name)+(item.source_url?' · <a href="'+esc(item.source_url)+'" target="_blank" rel="noopener">bron ↗</a>':'')+'<br><small>'+esc(item.source_version||'Versie niet ingevuld')+'</small></td><td>'+esc(item.unit)+'<br><small>'+esc(item.aggregation_rule)+'</small></td><td><span class="dw-status-'+(item.quality_status==='gevalideerd'?'live':'pending')+'">'+esc(item.quality_status.replace('_',' '))+'</span></td></tr>').join('')+'</tbody></table></div>';
+ }catch(error){node.innerHTML='<p class="dw-api-error">'+esc(error.message)+'</p>';}
+}
+
 async function init(){
  try{
   const params=new URLSearchParams(location.search),selected=params.get('organizationUnitId')||'';
@@ -21,10 +35,10 @@ async function init(){
   document.querySelectorAll('.dw-api-load').forEach(button=>button.addEventListener('click',()=>loadApiSource(button.dataset.source)));
   $('dw-refresh-sources').addEventListener('click',()=>{ $('dw-api-results').innerHTML='<p class="dw-empty">Kies een bron om de meest recente gegevens op te halen.</p>'; $('dw-api-status').textContent='Klaar';});
   $('dw-upload-submit').addEventListener('click',()=>importDataset().catch(error=>{$('dw-upload-status').textContent=error.message;}));
-  $('dw-level').addEventListener('change',()=>{loadSavedDatasets();loadAnalysisDatasets().catch(e=>$('dw-analysis-status').textContent=e.message);});
+  $('dw-level').addEventListener('change',()=>{loadSavedDatasets();loadIndicatorCatalog();loadAnalysisDatasets().catch(e=>$('dw-analysis-status').textContent=e.message);});
   $('dw-analysis-dataset').addEventListener('change',()=>loadAnalysisRows($('dw-analysis-dataset').value).catch(e=>$('dw-analysis-status').textContent=e.message));
   $('dw-chart-x').addEventListener('change',renderAnalysisChart);$('dw-chart-y').addEventListener('change',renderAnalysisChart);$('dw-chart-type').addEventListener('change',renderAnalysisChart);$('dw-chart-aggregation')?.addEventListener('change',renderAnalysisChart);
-  loadSavedDatasets();loadAnalysisDatasets().catch(e=>$('dw-analysis-status').textContent=e.message);
+  loadSavedDatasets();loadIndicatorCatalog();loadAnalysisDatasets().catch(e=>$('dw-analysis-status').textContent=e.message);
  }catch(e){$('dw-message').textContent=e.message;$('dw-message').classList.add('error');}
 }
 function unwrapApiPayload(payload){
