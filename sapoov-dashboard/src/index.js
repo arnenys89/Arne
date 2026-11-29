@@ -443,8 +443,9 @@ export default {
           LEFT JOIN print_class_counts pc ON pc.class_id=c.id
           WHERE c.id=? AND c.campus_id=? AND c.active=1`).bind(classId,campus.id).first();
         if(!classRow)return json({error:'De gekozen klas hoort niet bij deze campus of is niet actief.'},400);
-        const printType=String(form.get('printType')||''),colorMode=String(form.get('colorMode')||'zwartwit');
+        const printType=String(form.get('printType')||''),colorMode=String(form.get('colorMode')||'zwartwit'),otherDescription=String(form.get('otherDescription')||'').trim();
         if(!['toets','examen','cursus','taak','andere'].includes(printType))return json({error:'Kies een geldig type drukwerk.'},400);
+        if(printType==='andere'&&!otherDescription)return json({error:'Geef een omschrijving voor het type Andere.'},400);
         if(!['zwartwit','kleur'].includes(colorMode))return json({error:'Kies zwart-wit of kleur.'},400);
         const colorMotivation=String(form.get('colorMotivation')||'').trim();
         if(colorMode==='kleur'&&!colorMotivation)return json({error:'Een motivatie is verplicht voor afdrukken in kleur.'},400);
@@ -465,10 +466,10 @@ export default {
         try{
           await env.PRINT_FILES.put(fileKey,bytes,{httpMetadata:{contentType:'application/pdf'},customMetadata:{jobId,uploadedBy:user.id,originalFilename:safeName}});
           await env.DB.prepare(`INSERT INTO print_jobs
-            (id,user_id,organization_unit_id,campus_id,school_year_id,class_id,class_code_snapshot,pupil_count,copies,print_type,color_mode,color_motivation,no_punch,teacher_copies,teacher_copies_count,desired_date,original_filename,file_key,file_size,status)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'submitted')`)
+            (id,user_id,organization_unit_id,campus_id,school_year_id,class_id,class_code_snapshot,pupil_count,copies,print_type,other_description,color_mode,color_motivation,no_punch,teacher_copies,teacher_copies_count,desired_date,original_filename,file_key,file_size,status)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'submitted')`)
             .bind(jobId,user.id,campus.organization_unit_id,campus.id,classRow.school_year_id,classRow.id,classRow.class_code,
-              Number(classRow.pupil_count)||0,copies,printType,colorMode,colorMotivation,form.get('noPunch')==='true'?1:0,
+              Number(classRow.pupil_count)||0,copies,printType,otherDescription,colorMode,colorMotivation,form.get('noPunch')==='true'?1:0,
               teacherCopies?1:0,teacherCopiesCount,desiredDate,safeName,fileKey,file.size).run();
           await recordPrintEvent(jobId,'submitted',{campus:campus.name,classCode:classRow.class_code,copies,printType,colorMode,desiredDate});
         }catch(error){try{await env.PRINT_FILES.delete(fileKey);}catch{} throw error;}
