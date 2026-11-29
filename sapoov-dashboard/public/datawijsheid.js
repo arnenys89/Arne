@@ -15,7 +15,7 @@ async function init(){
   $('dw-upload-submit').addEventListener('click',()=>importDataset().catch(error=>{$('dw-upload-status').textContent=error.message;}));
   $('dw-level').addEventListener('change',()=>{loadSavedDatasets();loadAnalysisDatasets().catch(e=>$('dw-analysis-status').textContent=e.message);});
   $('dw-analysis-dataset').addEventListener('change',()=>loadAnalysisRows($('dw-analysis-dataset').value).catch(e=>$('dw-analysis-status').textContent=e.message));
-  $('dw-chart-x').addEventListener('change',renderAnalysisChart);$('dw-chart-y').addEventListener('change',renderAnalysisChart);$('dw-chart-type').addEventListener('change',renderAnalysisChart);
+  $('dw-chart-x').addEventListener('change',renderAnalysisChart);$('dw-chart-y').addEventListener('change',renderAnalysisChart);$('dw-chart-type').addEventListener('change',renderAnalysisChart);$('dw-chart-aggregation')?.addEventListener('change',renderAnalysisChart);
   loadSavedDatasets();loadAnalysisDatasets().catch(e=>$('dw-analysis-status').textContent=e.message);
  }catch(e){$('dw-message').textContent=e.message;$('dw-message').classList.add('error');}
 }
@@ -88,20 +88,25 @@ async function loadAnalysisRows(datasetId){
 }
 function renderAnalysisChart(){
  if(!window.Chart||!dwCurrentRows.length)return;
- const xKey=$('dw-chart-x').value,yKey=$('dw-chart-y').value,type=$('dw-chart-type').value;
+ const xKey=$('dw-chart-x').value,yKey=$('dw-chart-y').value,type=$('dw-chart-type').value,aggregation=$('dw-chart-aggregation')?.value||'sum';
  if(!xKey||!yKey)return;
- const labels=[],totals=new Map(),scatter=[];
+ const totals=new Map(),scatter=[];
  dwCurrentRows.forEach(row=>{
   const label=String(xKey==='__organization'?(row.__organization||'Onbekend'):row[xKey]??'Onbekend');
-  const value=Number(String(row[yKey]??'').replace(',','.'));
-  if(!Number.isFinite(value))return;
-  if(type==='scatter'){const xValue=Number(String(xKey==='__organization'?(row.__organization||''):row[xKey]??'').replace(',','.'));if(Number.isFinite(xValue))scatter.push({x:xValue,y:value});}
-  else totals.set(label,(totals.get(label)||0)+value);
+  const raw=String(row[yKey]??'').trim().replace(',','.'),value=Number(raw);
+  if(!Number.isFinite(value)||raw==='')return;
+  if(type==='scatter'){const xv=Number(String(xKey==='__organization'?(row.__organization||''):row[xKey]??'').trim().replace(',','.'));if(Number.isFinite(xv))scatter.push({x:xv,y:value});}
+  else{if(!totals.has(label))totals.set(label,[]);totals.get(label).push(value);}
  });
- const chartData=type==='scatter'?{datasets:[{label:yKey,data:scatter,backgroundColor:'#d7ad01'}]}:{labels:[...totals.keys()],datasets:[{label:yKey,data:[...totals.values()],backgroundColor:type==='line'?'rgba(215,173,1,.18)':'#d7ad01',borderColor:'#b18e00',borderWidth:2,tension:.25,fill:type==='line'}]};
+ const aggregate=v=>aggregation==='count'?v.length:aggregation==='average'?v.reduce((a,b)=>a+b,0)/v.length:aggregation==='min'?Math.min(...v):aggregation==='max'?Math.max(...v):v.reduce((a,b)=>a+b,0);
+ const aggLabel={sum:'Som',average:'Gemiddelde',count:'Aantal waarden',min:'Minimum',max:'Maximum'}[aggregation]||'Som';
+ const chartData=type==='scatter'?{datasets:[{label:yKey,data:scatter,backgroundColor:'#d7ad01'}]}:{labels:[...totals.keys()],datasets:[{label:aggLabel+' · '+yKey,data:[...totals.values()].map(aggregate),backgroundColor:type==='line'?'rgba(215,173,1,.18)':'#d7ad01',borderColor:'#b18e00',borderWidth:2,tension:.25,fill:type==='line'}]};
  if(dwChart)dwChart.destroy();
  dwChart=new Chart($('dw-analysis-chart'),{type:type==='scatter'?'scatter':type,data:chartData,options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:true}},scales:type==='scatter'?{x:{type:'linear',title:{display:true,text:xKey}},y:{beginAtZero:true,title:{display:true,text:yKey}}}:{y:{beginAtZero:true,title:{display:true,text:yKey}}}}});
- $('dw-analysis-status').textContent=type==='scatter'?scatter.length+' numerieke meetpunten. Alleen numerieke X-waarden worden opgenomen.':totals.size+' categorieën; waarden opgeteld binnen de geselecteerde organisatiecontext.';
+ let note=type==='scatter'?scatter.length+' numerieke meetpunten.':totals.size+' categorieën · '+aggLabel.toLowerCase()+' van '+yKey+'.';
+ if(aggregation==='average')note+=' Dit is een ongewogen gemiddelde; voor percentages en ratio’s is een gevalideerde teller/noemer nodig.';
+ if(aggregation==='sum')note+=' Controleer of de waarde additief is; percentages en ratio’s mogen niet zomaar worden opgeteld.';
+ $('dw-analysis-status').textContent=note;
 }
 async function loadSavedDatasets(){
  const unit=$('dw-level').value;if(!unit)return;
