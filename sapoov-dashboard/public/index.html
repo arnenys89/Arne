@@ -19,9 +19,21 @@
  <div class="workspace-nav"><button id="admin-nav" class="workspace-tab hidden">Gebruikersbeheer</button><span class="workspace-note">Alleen de centrale superadministrator kan rechten wijzigen.</span></div>
  <section class="panel matrix-panel">
   <div class="panel-heading"><div><p class="eyebrow">CENTRALE TOEGANGSCONTROLE</p><h3>Rechtenmatrix</h3></div></div>
-  <p class="muted">Elke rij is een gebruiker. De kolommen volgen Koepel → Schoolbestuur → School → Campus/vestiging → Module → Rechtenprofiel. Elk vinkje kent een recht uitsluitend toe op het aangeduide organisatieniveau. Er is geen automatische overerving naar onderliggende niveaus. Zoek op naam, e-mailadres of e-maildomein.</p>
+  <p class="muted">Elke rij is een gebruiker. Een toegangsvinkje legt het bereikanker vast. De gebruiker kan daarna de bovenliggende niveaus openen en de onderliggende niveaus binnen dat anker. De gegevens blijven altijd beperkt tot het eigen anker en zijn afstammelingen: een schoolgebruiker ziet op bestuurs- of koepelniveau dus geen andere scholen. Rollen volgen dezelfde scopebeperking. Zoek op naam, e-mailadres of e-maildomein.</p>
   <div class="matrix-toolbar"><input id="matrix-search" class="field" type="search" placeholder="Zoek op naam, e-mailadres of e-maildomein…" autocomplete="off"></div>
   <div class="matrix-scroll"><table id="rights-matrix" class="rights-matrix" aria-label="SAPOOV-rechtenmatrix"></table></div>
+ </section>
+ <section class="panel source-mapping-panel">
+  <div class="panel-heading"><div><p class="eyebrow">DATASCOPE & BRONKOPPELING</p><h3>Officiële instellingsnummers koppelen</h3><p class="muted">Noodzakelijk om Vlaamse open data veilig te filteren op de scholen en vestigingsplaatsen die een gebruiker mag zien.</p></div><span id="source-mapping-count" class="count">0 koppelingen</span></div>
+  <div class="source-mapping-form">
+   <label>Organisatie-eenheid<select id="source-map-unit" class="field"></select></label>
+   <label>Bronsysteem<select id="source-map-system" class="field"><option value="agodi">AGODI</option><option value="dataloep">Dataloep</option><option value="onderwijs">Onderwijs-API</option></select></label>
+   <label>Officieel ID<input id="source-map-id" class="field" placeholder="Instellingsnummer"></label>
+   <label>Omschrijving (optioneel)<input id="source-map-label" class="field" placeholder="Naam zoals in de bron"></label>
+   <button id="source-map-save" class="primary-btn">Koppeling opslaan</button>
+  </div>
+  <div class="table-scroll"><table class="education-table"><thead><tr><th>Organisatie</th><th>Bronsysteem</th><th>Bron-ID</th><th>Omschrijving</th><th>Status</th><th></th></tr></thead><tbody id="source-map-rows"></tbody></table></div>
+  <p class="muted">Een bron-ID kan per bronsysteem maar aan één organisatie-eenheid gekoppeld worden. Zonder gevalideerde koppeling geeft Datawijsheid geen ruwe schooldata vrij.</p>
  </section>
  <div class="admin-workspace">
   <aside class="panel users-panel"><div class="panel-heading"><h3>Gebruikers</h3><span id="user-count" class="count">0</span></div><div id="user-list" class="user-list"></div></aside>
@@ -41,5 +53,5 @@
  </div>
 </section>
 </main><footer>Provinciaal Onderwijs Oost-Vlaanderen <span>·</span> SAPOOV</footer>
-<script src="/app.js?v=1353552"></script>
+<script src="/app.js?v=1353553"></script>
 </body></html>
