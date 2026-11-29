@@ -78,11 +78,11 @@ function renderRightsMatrix(){
   for(const a of appList){
    const accessKey=user.id+'|'+a.id+'|'+node.id;
    const enabled=accessMap.get(accessKey)===true,pending=accessPendingMap.get(accessKey)===true;
-   cells+='<td class="matrix-check"><input type="checkbox" data-org-access data-user="'+esc(user.id)+'" data-app="'+esc(a.id)+'" data-org-unit="'+esc(node.id)+'" title="'+(pending?'Legacytoegang niet bevestigd; vink aan om dit bereikanker expliciet te bevestigen.':'Toegang binnen dit bereikanker')+'" aria-label="Toegang '+esc(a.name)+' voor '+esc(user.email)+' binnen '+esc(node.name)+'" '+(enabled?'checked':'')+'></td>'+(pending?'<td class="matrix-check matrix-unverified" title="Legacytoegang niet bevestigd">!</td>':'');
+   cells+='<td class="matrix-check"><input type="checkbox" data-org-access data-user="'+esc(user.id)+'" data-app="'+esc(a.id)+'" data-org-unit="'+esc(node.id)+'" title="'+(pending?'Legacytoegang niet bevestigd; vink aan om dit bereikanker expliciet te bevestigen.':'Toegang binnen dit bereikanker')+'" aria-label="Toegang '+esc(a.name)+' voor '+esc(user.email)+' binnen '+esc(node.name)+'" '+(enabled?'checked':'')+'>'+(pending?'<small class="matrix-unverified" title="Legacytoegang niet bevestigd">legacy</small>':'')+'</td>';
    for(const role of rolesFor(a)){
     const roleKey=user.id+'|'+a.id+'|'+role.id+'|'+node.id;
     const assigned=roleMap.get(roleKey)===true,pendingRole=rolePendingMap.get(roleKey)===true;
-    cells+='<td class="matrix-check"><input type="checkbox" data-org-role data-user="'+esc(user.id)+'" data-app="'+esc(a.id)+'" data-org-unit="'+esc(node.id)+'" data-role="'+esc(role.id)+'" title="'+(pendingRole?'Legacyrol niet bevestigd; vink aan om dit rolbereik expliciet te bevestigen.':'Rol binnen dit bereikanker')+'" aria-label="Rol '+esc(role.name)+' voor '+esc(user.email)+' binnen '+esc(node.name)+'" '+(assigned?'checked':'')+'></td>';
+    cells+='<td class="matrix-check"><input type="checkbox" data-org-role data-user="'+esc(user.id)+'" data-app="'+esc(a.id)+'" data-org-unit="'+esc(node.id)+'" data-role="'+esc(role.id)+'" title="'+(pendingRole?'Legacyrol niet bevestigd; vink aan om dit rolbereik expliciet te bevestigen.':'Rol binnen dit bereikanker')+'" aria-label="Rol '+esc(role.name)+' voor '+esc(user.email)+' binnen '+esc(node.name)+'" '+(assigned?'checked':'')+'>'+(pendingRole?'<small class="matrix-unverified" title="Legacyrol niet bevestigd">legacy</small>':'')+'</td>';
    }
   }
   return cells+(children.get(node.id)||[]).map(child=>renderCells(child,user)).join('');
