@@ -322,6 +322,168 @@ export default {
       });
     }
 
+
+    // Personal and centrally managed dashboard shortcuts.
+    if(path==='/api/shortcuts' || path==='/api/shortcuts/options' || path.startsWith('/api/shortcuts/')){
+      const shortcutIcons=new Set(['link','external-link','globe','book-open','graduation-cap','calendar','calendar-check','printer','network','layout-dashboard','compass','clipboard-list','shopping-cart']);
+      const validShortcutUrl=value=>{
+        try{const parsed=new URL(value);return ['https:','http:'].includes(parsed.protocol)&&Boolean(parsed.hostname)&&!parsed.username&&!parsed.password&&value.length<=2048;}
+        catch{return false;}
+      };
+      const getOrgData=async()=>{
+        const [unitsResult,membershipsResult]=await Promise.all([
+          env.DB.prepare("SELECT id,parent_id,unit_type,name FROM organization_units WHERE active=1").all(),
+          env.DB.prepare("SELECT organization_unit_id,enabled,scope_verified FROM user_organization_memberships WHERE user_id=?").bind(user.id).all()
+        ]);
+        const units=unitsResult.results||[];
+        const anchors=superadmin?[]:membershipsResult.results.filter(x=>Number(x.enabled)===1&&Number(x.scope_verified)===1).map(x=>x.organization_unit_id);
+        return {units,anchors,contexts:superadmin?units:visibleOrganizationUnits(units,anchors)};
+      };
+      const unitOverlap=(units,a,b)=>Boolean(a&&b&&(isUnitWithin(units,a,b)||isUnitWithin(units,b,a)));
+      const userInOrg=async(targetUserId,unitId,units)=>{
+        if(superadmin)return true;
+        const rows=await env.DB.prepare("SELECT organization_unit_id FROM user_organization_memberships WHERE user_id=? AND enabled=1 AND scope_verified=1").bind(targetUserId).all();
+        return (rows.results||[]).some(row=>unitOverlap(units,row.organization_unit_id,unitId));
+      };
+      if(method==='GET'&&path==='/api/shortcuts/options'){
+        if(!superadmin)return json({error:'Alleen de centrale beheerder kan gedeelde snelkoppelingen configureren.'},403);
+        const [org,usersResult,teamsResult]=await Promise.all([
+          getOrgData(),
+          env.DB.prepare("SELECT id,email,display_name FROM users WHERE status='active' ORDER BY display_name,email").all(),
+          env.DB.prepare("SELECT t.id,t.name,t.campus,COUNT(tm.user_id) AS member_count FROM teams t LEFT JOIN team_members tm ON tm.team_id=t.id WHERE t.active=1 GROUP BY t.id ORDER BY t.name").all()
+        ]);
+        return json({organizationUnits:org.units,users:usersResult.results||[],teams:teamsResult.results||[]});
+      }
+      if(method==='GET'&&path==='/api/shortcuts'){
+        const org=await getOrgData();
+        const selectedId=url.searchParams.get('organizationUnitId')||'';
+        const selected=selectedId?org.contexts.find(x=>x.id===selectedId):null;
+        if(selectedId&&!selected)return json({error:'Deze organisatiecontext valt buiten je persoonlijke binding.'},403);
+        const [shortcutResult,relationResult,teamResult]=await Promise.all([
+          env.DB.prepare(`SELECT s.*,u.name AS organization_name,t.name AS team_name,creator.display_name AS creator_name
+            FROM dashboard_shortcuts s
+            LEFT JOIN organization_units u ON u.id=s.organization_unit_id
+            LEFT JOIN teams t ON t.id=s.team_id
+            LEFT JOIN users creator ON creator.id=s.created_by
+            WHERE s.active=1 ORDER BY s.sort_order,s.created_at,s.title`).all(),
+          env.DB.prepare("SELECT shortcut_id,user_id,relation FROM dashboard_shortcut_users").all(),
+          env.DB.prepare("SELECT team_id,user_id FROM team_members").all()
+        ]);
+        const relations=relationResult.results||[],teamMembers=teamResult.results||[];
+        const visible=[];
+        for(const shortcut of shortcutResult.results||[]){
+          const own=shortcut.audience_type==='personal'&&shortcut.created_by===user.id;
+          if(!superadmin&&!own){
+            if(relations.some(x=>x.shortcut_id===shortcut.id&&x.user_id===user.id&&x.relation==='exclude'))continue;
+            if(shortcut.audience_type==='person'&&!relations.some(x=>x.shortcut_id===shortcut.id&&x.user_id===user.id&&x.relation==='include'))continue;
+            if(shortcut.audience_type==='team'){
+              if(!teamMembers.some(x=>x.team_id===shortcut.team_id&&x.user_id===user.id))continue;
+              if(!org.anchors.some(anchor=>unitOverlap(org.units,anchor,shortcut.organization_unit_id)))continue;
+            }
+            if(shortcut.audience_type==='organization'){
+              if(!org.anchors.some(anchor=>unitOverlap(org.units,anchor,shortcut.organization_unit_id)))continue;
+            }
+          }
+          if(!superadmin&&!own&&shortcut.organization_unit_id&&selected&&!unitOverlap(org.units,selected.id,shortcut.organization_unit_id))continue;
+          if(!superadmin&&!own&&shortcut.organization_unit_id&&!selected)continue;
+          const excluded=relations.some(x=>x.shortcut_id===shortcut.id&&x.user_id===user.id&&x.relation==='exclude');
+          if(excluded)continue;
+          if(!superadmin&&shortcut.audience_type==='person'&&!own&&!await userInOrg(user.id,shortcut.organization_unit_id,org.units))continue;
+          visible.push({id:shortcut.id,title:shortcut.title,description:shortcut.description,url:shortcut.url,icon:shortcut.icon,category:shortcut.category,
+            openMode:shortcut.open_mode,audienceType:shortcut.audience_type,organizationUnitId:shortcut.organization_unit_id,
+            organizationName:shortcut.organization_name,teamId:shortcut.team_id,teamName:shortcut.team_name,
+            createdBy:shortcut.created_by,creatorName:shortcut.creator_name,canEdit:superadmin||shortcut.created_by===user.id});
+        }
+        return json({shortcuts:visible,superadmin,selectedOrganizationUnit:selected||null});
+      }
+      if(method==='POST'&&path==='/api/shortcuts'){
+        const b=await bodyJson(request);
+        const title=String(b?.title||'').trim(),description=String(b?.description||'').trim(),targetUrl=String(b?.url||'').trim();
+        const audience=String(b?.audienceType||(superadmin?'personal':'personal'));
+        const icon=shortcutIcons.has(String(b?.icon||''))?String(b.icon):'link';
+        const category=String(b?.category||'Snelkoppelingen').trim();
+        const openMode=b?.openMode==='same'?'same':'new';
+        const unitId=String(b?.organizationUnitId||'')||null,teamId=String(b?.teamId||'')||null;
+        if(!title||title.length>80||description.length>240||category.length>40||!validShortcutUrl(targetUrl))return json({error:'Vul een geldige naam, beschrijving, categorie en volledige http(s)-URL in.'},400);
+        if(!['personal','person','team','organization'].includes(audience))return json({error:'Ongeldig toegangsniveau.'},400);
+        if(!superadmin&&audience!=='personal')return json({error:'Je kunt zelf snelkoppelingen voor persoonlijk gebruik aanmaken. Gedeelde snelkoppelingen worden centraal beheerd.'},403);
+        if(audience==='personal'&&(unitId||teamId))return json({error:'Een persoonlijke snelkoppeling heeft geen organisatie- of teamdoel.'},400);
+        const org=await getOrgData();
+        let targetUsers=Array.isArray(b?.userIds)?[...new Set(b.userIds.map(String))]:[];
+        let excludedUsers=Array.isArray(b?.excludedUserIds)?[...new Set(b.excludedUserIds.map(String))]:[];
+        if(audience!=='personal'&&!unitId)return json({error:'Kies een organisatie-eenheid voor deze doelgroep.'},400);
+        if(audience!=='personal'&&!org.units.some(x=>x.id===unitId))return json({error:'De organisatie-eenheid bestaat niet of is niet actief.'},404);
+        if(audience==='organization'&&teamId)return json({error:'Een organisatiebrede snelkoppeling kan geen team bevatten.'},400);
+        if(audience==='team'){
+          if(!teamId)return json({error:'Kies een team.'},400);
+          const team=await env.DB.prepare("SELECT id FROM teams WHERE id=? AND active=1").bind(teamId).first();
+          if(!team)return json({error:'Het gekozen team bestaat niet of is niet actief.'},404);
+        }
+        if(audience==='person'&&!targetUsers.length)return json({error:'Selecteer minstens één persoon.'},400);
+        if(audience!=='person'&&targetUsers.length)return json({error:'Persoonlijke doelgebruikers zijn alleen geldig voor doelgroep Specifieke personen.'},400);
+        if(audience==='person'||excludedUsers.length){
+          const allIds=[...new Set([...targetUsers,...excludedUsers])];
+          if(allIds.length>200)return json({error:'Selecteer maximaal 200 personen.'},400);
+          for(const targetUserId of allIds){
+            const exists=await env.DB.prepare("SELECT id FROM users WHERE id=? AND status='active'").bind(targetUserId).first();
+            if(!exists)return json({error:'Een geselecteerde gebruiker bestaat niet of is niet actief.'},400);
+            if(audience!=='personal'&&!await userInOrg(targetUserId,unitId,org.units))return json({error:'Een geselecteerde persoon valt buiten de gekozen organisatie-eenheid.'},403);
+          }
+        }
+        if(excludedUsers.includes(user.id)&&audience==='personal')return json({error:'Je kunt jezelf niet uitsluiten van een persoonlijke snelkoppeling.'},400);
+        const shortcutId=id();
+        await env.DB.prepare(`INSERT INTO dashboard_shortcuts(id,title,description,url,icon,category,open_mode,audience_type,organization_unit_id,team_id,created_by,active,sort_order)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?,1,100)`).bind(shortcutId,title,description,targetUrl,icon,category,openMode,audience,unitId,teamId,user.id).run();
+        for(const targetUserId of targetUsers)await env.DB.prepare("INSERT INTO dashboard_shortcut_users(shortcut_id,user_id,relation) VALUES(?,?,'include')").bind(shortcutId,targetUserId).run();
+        for(const targetUserId of excludedUsers)await env.DB.prepare("INSERT INTO dashboard_shortcut_users(shortcut_id,user_id,relation) VALUES(?,?,'exclude')").bind(shortcutId,targetUserId).run();
+        await audit(env.DB,user,'dashboard.shortcut.create','dashboard_shortcut',shortcutId,{title,audienceType:audience,organizationUnitId:unitId,teamId});
+        return json({ok:true,id:shortcutId},201);
+      }
+      const shortcutMatch=path.match(/^\/api\/shortcuts\/([a-f0-9-]+)$/i);
+      if(shortcutMatch&&method==='PUT'){
+        const b=await bodyJson(request),shortcutId=shortcutMatch[1];
+        const existing=await env.DB.prepare("SELECT * FROM dashboard_shortcuts WHERE id=?").bind(shortcutId).first();
+        if(!existing)return json({error:'Snelkoppeling niet gevonden.'},404);
+        if(!superadmin&&existing.created_by!==user.id)return json({error:'Je kunt alleen je eigen persoonlijke snelkoppelingen aanpassen.'},403);
+        const title=String(b?.title||'').trim(),description=String(b?.description||'').trim(),targetUrl=String(b?.url||'').trim();
+        const audience=String(b?.audienceType||existing.audience_type),icon=shortcutIcons.has(String(b?.icon||''))?String(b.icon):'link';
+        const category=String(b?.category||'Snelkoppelingen').trim(),openMode=b?.openMode==='same'?'same':'new';
+        const unitId=String(b?.organizationUnitId||'')||null,teamId=String(b?.teamId||'')||null;
+        if(!title||title.length>80||description.length>240||category.length>40||!validShortcutUrl(targetUrl))return json({error:'Vul een geldige naam, beschrijving, categorie en volledige http(s)-URL in.'},400);
+        if(!superadmin&&audience!=='personal')return json({error:'Je kunt geen gedeelde doelgroep instellen.'},403);
+        if(!['personal','person','team','organization'].includes(audience))return json({error:'Ongeldig toegangsniveau.'},400);
+        if(audience==='personal'&&(unitId||teamId))return json({error:'Een persoonlijke snelkoppeling heeft geen organisatie- of teamdoel.'},400);
+        const org=await getOrgData();
+        const targetUsers=Array.isArray(b?.userIds)?[...new Set(b.userIds.map(String))]:[];
+        const excludedUsers=Array.isArray(b?.excludedUserIds)?[...new Set(b.excludedUserIds.map(String))]:[];
+        if(audience!=='personal'&&(!unitId||!org.units.some(x=>x.id===unitId)))return json({error:'Kies een geldige organisatie-eenheid.'},400);
+        if(audience==='team'&&(!teamId||!await env.DB.prepare("SELECT id FROM teams WHERE id=? AND active=1").bind(teamId).first()))return json({error:'Kies een geldig team.'},400);
+        if(audience!=='team'&&teamId)return json({error:'Alleen doelgroep Team kan een team selecteren.'},400);
+        if(audience==='person'&&!targetUsers.length)return json({error:'Selecteer minstens één persoon.'},400);
+        if(audience!=='person'&&targetUsers.length)return json({error:'Selecteer personen alleen bij doelgroep Specifieke personen.'},400);
+        for(const targetUserId of [...new Set([...targetUsers,...excludedUsers])]){
+          const exists=await env.DB.prepare("SELECT id FROM users WHERE id=? AND status='active'").bind(targetUserId).first();
+          if(!exists||audience!=='personal'&&!await userInOrg(targetUserId,unitId,org.units))return json({error:'Een geselecteerde persoon valt buiten de gekozen organisatie-eenheid of is niet actief.'},403);
+        }
+        await env.DB.prepare(`UPDATE dashboard_shortcuts SET title=?,description=?,url=?,icon=?,category=?,open_mode=?,audience_type=?,organization_unit_id=?,team_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=?`)
+          .bind(title,description,targetUrl,icon,category,openMode,audience,unitId,teamId,shortcutId).run();
+        await env.DB.prepare("DELETE FROM dashboard_shortcut_users WHERE shortcut_id=?").bind(shortcutId).run();
+        for(const targetUserId of targetUsers)await env.DB.prepare("INSERT INTO dashboard_shortcut_users(shortcut_id,user_id,relation) VALUES(?,?,'include')").bind(shortcutId,targetUserId).run();
+        for(const targetUserId of excludedUsers)await env.DB.prepare("INSERT INTO dashboard_shortcut_users(shortcut_id,user_id,relation) VALUES(?,?,'exclude')").bind(shortcutId,targetUserId).run();
+        await audit(env.DB,user,'dashboard.shortcut.update','dashboard_shortcut',shortcutId,{title,audienceType:audience,organizationUnitId:unitId,teamId});
+        return json({ok:true});
+      }
+      if(shortcutMatch&&method==='DELETE'){
+        const shortcutId=shortcutMatch[1],existing=await env.DB.prepare("SELECT id,created_by,title FROM dashboard_shortcuts WHERE id=?").bind(shortcutId).first();
+        if(!existing)return json({error:'Snelkoppeling niet gevonden.'},404);
+        if(!superadmin&&existing.created_by!==user.id)return json({error:'Je kunt alleen je eigen persoonlijke snelkoppelingen verwijderen.'},403);
+        await env.DB.prepare("DELETE FROM dashboard_shortcuts WHERE id=?").bind(shortcutId).run();
+        await audit(env.DB,user,'dashboard.shortcut.delete','dashboard_shortcut',shortcutId,{title:existing.title});
+        return json({ok:true});
+      }
+      return json({error:'Onbekende snelkoppelingactie.'},404);
+    }
+
     if (method==='GET' && path.startsWith('/api/access/')) {
       const appSlug=slug(path.slice('/api/access/'.length));
       const app=await env.DB.prepare('SELECT * FROM applications WHERE id=? AND status="active"').bind(appSlug).first();
