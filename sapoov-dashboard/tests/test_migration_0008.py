@@ -29,6 +29,7 @@ class Migration0008Tests(unittest.TestCase):
                 name TEXT NOT NULL
             );
             CREATE TABLE audit_events (id TEXT PRIMARY KEY, actor_email TEXT NOT NULL, action TEXT NOT NULL, target_type TEXT NOT NULL, target_id TEXT, details_json TEXT NOT NULL DEFAULT '{}');
+            CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL);
             CREATE TABLE user_application_access_scopes (
                 user_id TEXT NOT NULL,
                 application_id TEXT NOT NULL,
