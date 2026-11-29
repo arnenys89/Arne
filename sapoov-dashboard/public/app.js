@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const iconSvg = icon => { const paths = {"shopping-cart":"<path d=\"M3 4h2l2.5 12h11L21 8H6\"/><circle cx=\"10\" cy=\"20\" r=\"1.5\"/><circle cx=\"18\" cy=\"20\" r=\"1.5\"/><path d=\"M9 11h9\"/>","calendar":"<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M7 3v4m10-4v4M3 10h18M7 14h3m3 0h4m-10 3h3\"/>","graduation-cap":"<path d=\"m2 9 10-5 10 5-10 5z\"/><path d=\"M6 11v5c3 3 9 3 12 0v-5m4-2v7\"/>","calendar-check":"<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M7 3v4m10-4v4M3 10h18m4 5 2 2 4-5\"/>","book-open":"<path d=\"M3 5c4-1 7 0 9 2v13c-2-2-5-3-9-2zM21 5c-4-1-7 0-9 2v13c2-2 5-3 9-2z\"/>","layout-dashboard":"<rect x=\"3\" y=\"3\" width=\"8\" height=\"8\" rx=\"1\"/><rect x=\"13\" y=\"3\" width=\"8\" height=\"5\" rx=\"1\"/><rect x=\"13\" y=\"10\" width=\"8\" height=\"11\" rx=\"1\"/><rect x=\"3\" y=\"13\" width=\"8\" height=\"8\" rx=\"1\"/>","network":"<circle cx=\"12\" cy=\"12\" r=\"3\"/><circle cx=\"4\" cy=\"4\" r=\"2\"/><circle cx=\"20\" cy=\"4\" r=\"2\"/><circle cx=\"4\" cy=\"20\" r=\"2\"/><circle cx=\"20\" cy=\"20\" r=\"2\"/><path d=\"m10 10-4-4m8 4 4-4m-8 8-4 4m8-4 4 4\"/>","clipboard-list":"<rect x=\"5\" y=\"4\" width=\"14\" height=\"17\" rx=\"2\"/><path d=\"M9 4V2h6v2M9 10h6m-6 4h6m-6 4h4\"/>","compass":"<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"m15.5 8.5-2.5 6-6 2.5 2.5-6z\"/>","printer":"<path d=\"M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2\"/><path d=\"M6 14h12v7H6z\"/><path d=\"M18 12h.01\"/>"}; const path = paths[icon] || '<circle cx="12" cy="12" r="8"/><path d="M12 8v8m-4-4h8"/>'; return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>'; };
-let me=null, users=[], dashboardApps=[], adminApps=[], roles=[], assignments=[], organizationUnits=[], accessScopes=[], roleScopes=[], sourceMappings=[], membershipRows=[], selectedOrganizationUnit=null, availableContexts=[], education={classes:[],campuses:[],school_years:[]}, personnel=[], students=[], selectedApp='', selectedUser='', editingRole=null;
+let me=null, dashboardShortcuts=[],shortcutOptions=null,editingShortcut=null, users=[], dashboardApps=[], adminApps=[], roles=[], assignments=[], organizationUnits=[], accessScopes=[], roleScopes=[], sourceMappings=[], membershipRows=[], selectedOrganizationUnit=null, availableContexts=[], education={classes:[],campuses:[],school_years:[]}, personnel=[], students=[], selectedApp='', selectedUser='', editingRole=null;
 async function api(path,options={}) {
  const response=await fetch(path,{...options,headers:{'accept':'application/json','content-type':'application/json',...(options.headers||{})}});
  const data=await response.json().catch(()=>({}));
@@ -179,7 +179,7 @@ function renderApps(){
 async function selectOrganizationContext(unitId){
  const data=await api('/api/me?organizationUnitId='+encodeURIComponent(unitId));
  me=data;selectedOrganizationUnit=data.selectedOrganizationUnit;dashboardApps=data.applications;assignments=data.assignments;
- $('organization-context').value=unitId;$('message').textContent='Actieve organisatiecontext: '+selectedOrganizationUnit.name+'.';renderApps();
+ $('organization-context').value=unitId;$('message').textContent='Actieve organisatiecontext: '+selectedOrganizationUnit.name+'.';renderApps();await loadShortcuts();
 }
 async function start(){
  try{
@@ -195,6 +195,7 @@ async function start(){
   }
   else if(data.superadmin){selectedOrganizationUnit=null;dashboardApps=data.applications||[];$('message').textContent='Superadministrator: alle actieve modules zijn zichtbaar. Kies een organisatiecontext om een module te openen.';renderApps();}
   else{$('message').textContent='Er is nog geen globale organisatiebinding aan je account gekoppeld. Laat de superadmin je verbinden met de juiste school, het juiste bestuur of de koepel.';dashboardApps=[];renderApps();}
+  await loadShortcuts();
   if(data.superadmin){
    $('admin').classList.remove('hidden');$('admin-nav').classList.remove('hidden');
    try{await loadAdmin();}
@@ -205,7 +206,7 @@ async function start(){
  }catch(error){notice(error.message,true);$('message').textContent='Dashboardinitialisatie onvolledig: '+error.message;if(dashboardApps.length)renderApps();}
 }
 let pendingAppTarget='';
-$('organization-context').addEventListener('change',async e=>{if(!e.target.value){selectedOrganizationUnit=null;if(me?.superadmin){dashboardApps=me.applications||dashboardApps;}else{dashboardApps=[];}renderApps();return;}try{await selectOrganizationContext(e.target.value);if(pendingAppTarget){const target=pendingAppTarget;pendingAppTarget='';window.location.assign(contextUrl(target));}}catch(error){notice(error.message,true);}});
+$('organization-context').addEventListener('change',async e=>{if(!e.target.value){selectedOrganizationUnit=null;if(me?.superadmin){dashboardApps=me.applications||dashboardApps;}else{dashboardApps=[];}renderApps();await loadShortcuts();return;}try{await selectOrganizationContext(e.target.value);if(pendingAppTarget){const target=pendingAppTarget;pendingAppTarget='';window.location.assign(contextUrl(target));}}catch(error){notice(error.message,true);}});
 $('apps').addEventListener('click',e=>{const card=e.target.closest('[data-app-target]');if(!card||selectedOrganizationUnit)return;e.preventDefault();pendingAppTarget=card.dataset.appTarget;$('context-picker').classList.remove('hidden');$('message').textContent='Kies een organisatiecontext binnen je toegewezen bereik. Bovenliggende niveaus tonen uitsluitend gegevens binnen je eigen bereik. Daarna opent de gekozen toepassing automatisch.';$('context-picker').scrollIntoView({behavior:'smooth',block:'center'});$('organization-context').focus();});
 
 $('admin-nav').addEventListener('click',()=>{$('admin').scrollIntoView({behavior:'smooth'});});
@@ -281,4 +282,102 @@ $('save-student').addEventListener('click',async()=>{try{await api('/api/admin/s
 $('enrol-year').addEventListener('change',updateEnrolClasses);
 $('save-enrolment').addEventListener('click',async()=>{try{await api('/api/admin/student-enrolments',{method:'POST',body:JSON.stringify({studentId:$('enrol-student').value,schoolYearId:$('enrol-year').value,classId:$('enrol-class').value,startDate:$('enrol-start').value||null})});await loadAdmin();notice('Klasinschrijving opgeslagen.');}catch(e){notice(e.message,true);}});
 $('class-search').addEventListener('input',renderEducation);$('campus-filter').addEventListener('change',renderEducation);$('year-filter').addEventListener('change',renderEducation);
+
+async function loadShortcuts(){
+ try{
+  const query=selectedOrganizationUnit?'?organizationUnitId='+encodeURIComponent(selectedOrganizationUnit.id):'';
+  const data=await api('/api/shortcuts'+query);dashboardShortcuts=data.shortcuts||[];renderShortcuts();
+ }catch(error){$('shortcut-cards').innerHTML='<div class="message">'+esc(error.message)+'</div>';}
+}
+function renderShortcuts(){
+ const cards=dashboardShortcuts.map(item=>{
+  const target=item.openMode==='same'?'':' target="_blank" rel="noopener noreferrer"';
+  return '<article class="app shortcut-card"><a class="shortcut-card-link" href="'+esc(item.url)+'"'+target+'><span class="app-icon">'+iconSvg(item.icon)+'</span><h3>'+esc(item.title)+'</h3><p>'+esc(item.description||item.url)+'</p></a><div class="shortcut-card-meta">'+esc(item.category||'Snelkoppeling')+(item.audienceType==='personal'?' · Persoonlijk':item.audienceType==='team'?' · '+esc(item.teamName||'Team'):item.audienceType==='person'?' · Personen':' · '+esc(item.organizationName||'Organisatie'))+'</div>'+(item.canEdit?'<div class="shortcut-card-actions"><button type="button" data-shortcut-edit="'+esc(item.id)+'" title="Aanpassen" aria-label="Snelkoppeling aanpassen">✎</button><button type="button" data-shortcut-delete="'+esc(item.id)+'" title="Verwijderen" aria-label="Snelkoppeling verwijderen">×</button></div>':'')+'</article>';
+ }).join('');
+ $('shortcut-cards').innerHTML=cards||'<div class="message">Er zijn nog geen snelkoppelingen beschikbaar. Voeg een persoonlijke link toe of maak als beheerder een gedeelde tegel.</div>';
+}
+async function loadShortcutOptions(unitId=''){
+ const query=unitId?'?organizationUnitId='+encodeURIComponent(unitId):'';
+ shortcutOptions=await api('/api/shortcuts/options'+query);
+ const units=shortcutOptions.organizationUnits||[];
+ const users=shortcutOptions.users||[];
+ const teams=shortcutOptions.teams||[];
+ $('shortcut-unit').innerHTML='<option value="">Selecteer een organisatie…</option>'+units.filter(u=>['koepel','schoolbestuur','school'].includes(u.unit_type)).map(u=>'<option value="'+esc(u.id)+'" data-type="'+esc(u.unit_type)+'">'+esc(u.name)+' · '+esc(({koepel:'Koepel',schoolbestuur:'Schoolbestuur',school:'School'}[u.unit_type]||u.unit_type))+'</option>').join('');
+ $('shortcut-team').innerHTML='<option value="">Selecteer een team…</option>'+teams.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+' · '+t.member_count+' leden</option>').join('');
+ const userOptions=users.map(u=>'<option value="'+esc(u.id)+'">'+esc(u.display_name||u.email)+' · '+esc(u.email)+'</option>').join('');
+ $('shortcut-users').innerHTML=userOptions;$('shortcut-excluded-users').innerHTML=userOptions;
+}
+function updateShortcutAudience(){
+ const audience=$('shortcut-audience').value;
+ const shared=me?.superadmin&&audience!=='personal';
+ $('shortcut-unit-wrap').classList.toggle('hidden',!shared);
+ $('shortcut-team-wrap').classList.toggle('hidden',audience!=='team');
+ $('shortcut-users-wrap').classList.toggle('hidden',audience!=='person');
+ $('shortcut-exclude-wrap').classList.toggle('hidden',!['team','organization'].includes(audience));
+ if(shared&&shortcutOptions){
+  const typeFilter=['person','team'].includes(audience)?'school':null;
+  const options=[...$('shortcut-unit').options];
+  for(const option of options){if(!option.value)continue;option.hidden=Boolean(typeFilter&&option.dataset.type!==typeFilter);}
+ }
+}
+function selectedValues(select){return [...select.selectedOptions].map(option=>option.value);}
+async function openShortcutEditor(item=null){
+ editingShortcut=item;
+ $('shortcut-editor-title').textContent=item?'Snelkoppeling aanpassen':'Nieuwe snelkoppeling';
+ $('shortcut-title').value=item?.title||'';$('shortcut-url').value=item?.url||'';$('shortcut-description').value=item?.description||'';
+ $('shortcut-category').value=item?.category||'Snelkoppelingen';$('shortcut-icon').value=item?.icon||'link';$('shortcut-open').value=item?.openMode||'new';
+ $('shortcut-audience').value=item?.audienceType||'personal';
+ $('shortcut-audience-wrap').classList.toggle('hidden',!me?.superadmin);
+ $('shortcut-audience').disabled=!me?.superadmin;
+ $('shortcut-editor-note').textContent=me?.superadmin?'Je kunt persoonlijke links, links voor geselecteerde personen of teams, en links voor een volledige school, bestuur of koepel beheren. Uitzonderingen worden toegepast nadat de doelgroep is bepaald.':'Je kunt persoonlijke snelkoppelingen aanmaken en beheren. Gedeelde snelkoppelingen worden centraal beheerd.';
+ $('shortcut-editor').classList.remove('hidden');
+ try{
+  if(me?.superadmin){await loadShortcutOptions(item?.organizationUnitId||selectedOrganizationUnit?.id||'');}
+  else shortcutOptions=null;
+  if(item?.organizationUnitId)$('shortcut-unit').value=item.organizationUnitId;
+  if(item?.teamId)$('shortcut-team').value=item.teamId;
+  for(const option of $('shortcut-users').options)option.selected=(item?.userIds||[]).includes(option.value);
+  for(const option of $('shortcut-excluded-users').options)option.selected=(item?.excludedUserIds||[]).includes(option.value);
+  updateShortcutAudience();
+  $('shortcut-editor').scrollIntoView({behavior:'smooth',block:'center'});$('shortcut-title').focus();
+ }catch(error){notice(error.message,true);}
+}
+function closeShortcutEditor(){$('shortcut-editor').classList.add('hidden');editingShortcut=null;}
+async function saveShortcut(){
+ try{
+  const audience=me?.superadmin?$('shortcut-audience').value:'personal';
+  const payload={title:$('shortcut-title').value.trim(),url:$('shortcut-url').value.trim(),description:$('shortcut-description').value.trim(),category:$('shortcut-category').value.trim()||'Snelkoppelingen',icon:$('shortcut-icon').value,openMode:$('shortcut-open').value,audienceType:audience};
+  if(audience!=='personal')payload.organizationUnitId=$('shortcut-unit').value;
+  if(audience==='team')payload.teamId=$('shortcut-team').value;
+  if(audience==='person')payload.userIds=selectedValues($('shortcut-users'));
+  if(['team','organization'].includes(audience))payload.excludedUserIds=selectedValues($('shortcut-excluded-users'));
+  if(!payload.title||!payload.url)throw new Error('Vul minstens een naam en URL in.');
+  if(audience!=='personal'&&!payload.organizationUnitId)throw new Error('Kies een school, bestuur of koepel.');
+  if(audience==='team'&&!payload.teamId)throw new Error('Kies een team.');
+  if(audience==='person'&&!payload.userIds?.length)throw new Error('Selecteer minstens één persoon.');
+  const id=editingShortcut?.id;
+  await api(id?'/api/shortcuts/'+encodeURIComponent(id):'/api/shortcuts',{method:id?'PUT':'POST',body:JSON.stringify(payload)});
+  closeShortcutEditor();await loadShortcuts();notice(id?'Snelkoppeling aangepast.':'Snelkoppeling toegevoegd aan het dashboard.');
+ }catch(error){notice(error.message,true);}
+}
+$('shortcut-new').addEventListener('click',()=>openShortcutEditor());
+$('shortcut-cancel').addEventListener('click',closeShortcutEditor);
+$('shortcut-save').addEventListener('click',saveShortcut);
+$('shortcut-audience').addEventListener('change',updateShortcutAudience);
+$('shortcut-unit').addEventListener('change',async()=>{
+ if(!me?.superadmin)return;
+ try{
+  const previousUsers=selectedValues($('shortcut-users')),previousExcluded=selectedValues($('shortcut-excluded-users'));
+  await loadShortcutOptions($('shortcut-unit').value);
+  for(const option of $('shortcut-users').options)option.selected=previousUsers.includes(option.value);
+  for(const option of $('shortcut-excluded-users').options)option.selected=previousExcluded.includes(option.value);
+  updateShortcutAudience();
+ }catch(error){notice(error.message,true);}
+});
+$('shortcut-cards').addEventListener('click',async event=>{
+ const edit=event.target.closest('[data-shortcut-edit]'),del=event.target.closest('[data-shortcut-delete]');
+ if(edit){const item=dashboardShortcuts.find(x=>x.id===edit.dataset.shortcutEdit);if(item)await openShortcutEditor(item);}
+ if(del){const item=dashboardShortcuts.find(x=>x.id===del.dataset.shortcutDelete);if(item&&confirm('De snelkoppeling "'+item.title+'" verwijderen?')){try{await api('/api/shortcuts/'+encodeURIComponent(item.id),{method:'DELETE'});await loadShortcuts();notice('Snelkoppeling verwijderd.');}catch(error){notice(error.message,true);}}}
+});
+
 start();
