@@ -156,10 +156,10 @@ function filterCsvToSourceIds(input, allowedIds) {
 function filterJsonToSourceIds(value, allowedIds, state={matched:0}) {
   const allowed=new Set(allowedIds.map(String));
   const candidates=new Set(['instellingsnummer','nummerinstelling','instellingnummer','schoolnummer','instellingscode','instellingid','nummeronderwijsinstelling']);
+  const metadataKeys=new Set(['context','type','total','count','page','pagesize','limit','offset','next','previous','status','success','version','links']);
   const norm=key=>String(key).toLowerCase().replace(/[^a-z0-9]/g,'');
   if(Array.isArray(value)){
-    const out=value.map(item=>filterJsonToSourceIds(item,allowedIds,state)).filter(item=>item!==null);
-    return out;
+    return value.map(item=>item&&typeof item==='object'?filterJsonToSourceIds(item,allowedIds,state):null).filter(item=>item!==null);
   }
   if(value&&typeof value==='object'){
     const idKey=Object.keys(value).find(key=>candidates.has(norm(key)));
@@ -170,12 +170,17 @@ function filterJsonToSourceIds(value, allowedIds, state={matched:0}) {
     }
     const out={};
     for(const [key,item] of Object.entries(value)){
-      const filtered=filterJsonToSourceIds(item,allowedIds,state);
-      if(filtered!==null)out[key]=filtered;
+      const keyNorm=norm(key);
+      if(item&&typeof item==='object'){
+        const filtered=filterJsonToSourceIds(item,allowedIds,state);
+        if(filtered!==null)out[key]=filtered;
+      }else if(metadataKeys.has(keyNorm)){
+        out[key]=item;
+      }
     }
-    return out;
+    return Object.keys(out).length?out:null;
   }
-  return value;
+  return null;
 }
 
 export default {
