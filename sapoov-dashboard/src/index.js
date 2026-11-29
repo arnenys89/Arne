@@ -139,6 +139,18 @@ export default {
       });
     }
 
+    if (method==='GET' && path==='/api/datawijsheid/leerlingenstromen') {
+      const unitId=url.searchParams.get('organizationUnitId')||'';
+      const access=unitId?await env.DB.prepare("SELECT enabled FROM user_application_access_scopes WHERE user_id=? AND application_id='datawijsheid' AND organization_unit_id=?").bind(user.id,unitId).first():null;
+      if(!superadmin&&(!access||Number(access.enabled)!==1))return new Response('Geen toegang tot Datawijsheid binnen deze organisatiecontext.',{status:403});
+      const source='https://opendata.dataplatform-onderwijs.vlaanderen.be/dataloep/mobiliteit-aantrekking-dataset-2025-2026-1okt.csv';
+      try{
+        const upstream=await fetch(source,{cf:{cacheTtl:3600,cacheEverything:true}});
+        if(!upstream.ok)return new Response('De Vlaamse dataset is tijdelijk niet beschikbaar.',{status:502});
+        return new Response(upstream.body,{headers:{'content-type':'text/csv; charset=utf-8','cache-control':'public, max-age=3600','access-control-allow-origin':'*'}});
+      }catch{return new Response('De verbinding met de Vlaamse onderwijsdatabron is mislukt.',{status:502});}
+    }
+
     if (method==='GET' && ['/datawijsheid','/datawijsheid/','/datawijsheid.html'].includes(path)) {
       const app=await env.DB.prepare("SELECT id FROM applications WHERE id='datawijsheid' AND status='active'").first();
       if (!app) return new Response('Datawijsheid is nog niet geconfigureerd.',{status:503,headers:{'content-type':'text/plain; charset=utf-8'}});
