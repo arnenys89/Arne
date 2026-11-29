@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveOrganizationScope, intersectOrganizationScopes, filterCsvToSourceIds, filterJsonToSourceIds } from '../src/index.js';
+import { resolveOrganizationScope, intersectOrganizationScopes, filterCsvToSourceIds, filterJsonToSourceIds, validateImportedDataset } from '../src/index.js';
 
 const units = [
   { id: 'umbrella', parent_id: null, unit_type: 'koepel', name: 'Koepel' },
@@ -102,4 +102,39 @@ test('JSON filtering removes unassigned schools even in nested envelopes', () =>
   assert.equal(filtered.results[0].school.naam, 'School A');
   assert.equal('label' in filtered.results[0], false);
   assert.equal('schoolNames' in filtered, false);
+});
+
+test('Datawijsheid import accepts consistent scalar tables for structural review', () => {
+  const result = validateImportedDataset([
+    { SCHOOLJAAR: '2025-2026', NUMMER_INSTELLING: '1001', AANTAL: '42' },
+    { SCHOOLJAAR: '2025-2026', NUMMER_INSTELLING: '1002', AANTAL: '51' }
+  ]);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.headers, ['SCHOOLJAAR', 'NUMMER_INSTELLING', 'AANTAL']);
+  assert.equal(result.rowCount, 2);
+  assert.deepEqual(result.errors, []);
+});
+
+test('Datawijsheid import rejects duplicate headers after normalization', () => {
+  const result = validateImportedDataset([{ 'Instellingsnummer': '1001', 'Instellings nummer': '1002' }]);
+  assert.equal(result.ok, false);
+  assert.match(result.errors.join(' '), /uniek/i);
+});
+
+test('Datawijsheid import rejects inconsistent row schemas and nested values', () => {
+  const inconsistent = validateImportedDataset([{ A: '1', B: '2' }, { A: '3' }]);
+  assert.equal(inconsistent.ok, false);
+  assert.match(inconsistent.errors.join(' '), /afwijkende kolomstructuur/i);
+  const nested = validateImportedDataset([{ A: { value: 1 } }]);
+  assert.equal(nested.ok, false);
+  assert.match(nested.errors.join(' '), /gegevenstype/i);
+});
+
+test('Datawijsheid import rejects oversized tables and cells', () => {
+  const tooMany = validateImportedDataset(Array.from({ length: 5001 }, () => ({ A: 'x' })));
+  assert.equal(tooMany.ok, false);
+  assert.match(tooMany.errors.join(' '), /5.000/);
+  const tooLarge = validateImportedDataset([{ A: 'x'.repeat(10001) }]);
+  assert.equal(tooLarge.ok, false);
+  assert.match(tooLarge.errors.join(' '), /10.000/);
 });
