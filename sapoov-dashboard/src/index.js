@@ -74,7 +74,7 @@ function relatedToAnchor(units, unitId, anchorId) {
 function visibleOrganizationUnits(units, anchors) {
   return units.filter(unit=>anchors.some(anchor=>relatedToAnchor(units,unit.id,anchor)));
 }
-function resolveOrganizationScope(units, anchors, selectedUnitId, superadmin=false) {
+export function resolveOrganizationScope(units, anchors, selectedUnitId, superadmin=false) {
   const selected=units.find(unit=>unit.id===selectedUnitId);
   if(!selected)return null;
   if(superadmin){
@@ -88,7 +88,7 @@ function resolveOrganizationScope(units, anchors, selectedUnitId, superadmin=fal
   const unitIds=units.filter(unit=>roots.some(root=>isUnitWithin(units,unit.id,root))).map(unit=>unit.id);
   return {selectedUnit:selected,roots,unitIds};
 }
-function intersectOrganizationScopes(units,first,second) {
+export function intersectOrganizationScopes(units,first,second) {
   if(!first||!second)return null;
   let roots=[];
   for(const a of first.roots)for(const b of second.roots){
