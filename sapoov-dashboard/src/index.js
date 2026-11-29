@@ -155,6 +155,28 @@ export default {
       }catch{return new Response('De verbinding met de Vlaamse onderwijsdatabron is mislukt.',{status:502});}
     }
 
+    if (method==='GET' && path==='/api/datawijsheid/bron') {
+      const unitId=url.searchParams.get('organizationUnitId')||'';
+      const access=unitId?await env.DB.prepare("SELECT enabled FROM user_application_access_scopes WHERE user_id=? AND application_id='datawijsheid' AND organization_unit_id=?").bind(user.id,unitId).first():null;
+      if(!superadmin&&(!access||Number(access.enabled)!==1))return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
+      if(!env.ONDERWIJS_API_KEY)return json({error:'De Vlaamse onderwijs-API is nog niet geconfigureerd in SAPOV. Voeg ONDERWIJS_API_KEY als Worker-secret toe.'},503);
+      const sources={
+        instellingen:'https://onderwijs.api.vlaanderen.be/instellingsgegevens/instelling/v2',
+        locaties:'https://onderwijs.api.vlaanderen.be/instellingsgegevens/instellingslocatie/v1',
+        'aanbod-so':'https://onderwijs.api.vlaanderen.be/instellingsgegevens/onderwijsaanbod_so/v2',
+        'aanbod-bao':'https://onderwijs.api.vlaanderen.be/instellingsgegevens/onderwijsaanbod_bao/v2'
+      };
+      const source=sources[url.searchParams.get('bron')];
+      if(!source)return json({error:'Onbekende gegevensbron.'},400);
+      const upstreamUrl=new URL(source);
+      for(const [key,value] of url.searchParams)if(!['bron','organizationUnitId'].includes(key))upstreamUrl.searchParams.set(key,value);
+      try{
+        const upstream=await fetch(upstreamUrl.toString(),{headers:{'Ocp-Apim-Subscription-Key':env.ONDERWIJS_API_KEY,'Accept':'application/json'},cf:{cacheTtl:900,cacheEverything:true}});
+        const body=await upstream.text();
+        return new Response(body,{status:upstream.status,headers:{'content-type':upstream.headers.get('content-type')||'application/json; charset=utf-8','cache-control':'private, max-age=300'}});
+      }catch{return json({error:'De verbinding met de Vlaamse onderwijs-API is mislukt.'},502);}
+    }
+
     if (method==='GET' && ['/datawijsheid','/datawijsheid/','/datawijsheid.html'].includes(path)) {
       const app=await env.DB.prepare("SELECT id FROM applications WHERE id='datawijsheid' AND status='active'").first();
       if (!app) return new Response('Datawijsheid is nog niet geconfigureerd.',{status:503,headers:{'content-type':'text/plain; charset=utf-8'}});
