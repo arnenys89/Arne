@@ -127,3 +127,8 @@ De grafiekbouwer is een verkennend hulpmiddel. De keuze 'gemiddelde' is ongewoge
 ## Niet uitgerold
 
 Deze wijzigingen zijn uitsluitend bedoeld voor de feature branch `feature/sapoov-central-dashboard`. Ze zijn niet gemerged naar productie en vereisen nog functionele, inhoudelijke, security- en datavalidatie.
+
+
+## Historisch CSV-downloadregister
+
+Het in-app downloadregister bevat 77 vermeldingen: schooljaarreeksen voor AGODI-omkadering, onderwijspersoneel, mobiliteit, vroegtijdig schoolverlaten en inschrijvingen hoger onderwijs, naast de actuele voorlopige leerlingenaantallen. De kolom `linkstatus` maakt onderscheid tussen URL's die in het bestaande bronregister zijn opgenomen en historische URL-patronen die nog afzonderlijk via HTTP én inhoudelijk moeten worden gevalideerd. Op dit moment zijn 68 vermeldingen expliciet patroon-kandidaten; ze worden niet als bevestigde downloads voorgesteld. De 9 overige vermeldingen hebben een URL uit het bestaande bronregister, maar ook die zijn niet allemaal in deze wijzigingsronde met een volledige download- en schema-validatietest doorlopen.
