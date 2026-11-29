@@ -139,6 +139,23 @@ export default {
       });
     }
 
+    if (method==='GET' && ['/datawijsheid','/datawijsheid/','/datawijsheid.html'].includes(path)) {
+      const app=await env.DB.prepare("SELECT id FROM applications WHERE id='datawijsheid' AND status='active'").first();
+      if (!app) return new Response('Datawijsheid is nog niet geconfigureerd.',{status:503,headers:{'content-type':'text/plain; charset=utf-8'}});
+      const [units,accessRows,roleRows]=await Promise.all([
+        env.DB.prepare("SELECT id,parent_id,unit_type,name FROM organization_units WHERE active=1").all(),
+        env.DB.prepare("SELECT organization_unit_id,enabled FROM user_application_access_scopes WHERE user_id=? AND application_id='datawijsheid'").bind(user.id).all(),
+        env.DB.prepare("SELECT organization_unit_id,enabled FROM user_application_role_scopes WHERE user_id=? AND application_id='datawijsheid'").bind(user.id).all()
+      ]);
+      const available=accessRows.results.filter(x=>Number(x.enabled)===1).map(x=>x.organization_unit_id);
+      let unitId=url.searchParams.get('organizationUnitId')||'';
+      if(!unitId&&available.length===1)unitId=available[0];
+      const selectedUnit=units.results.find(x=>x.id===unitId);
+      const grant=selectedUnit&&explicitScopeEnabled(accessRows.results,unitId)&&explicitScopeEnabled(roleRows.results,unitId);
+      if (!superadmin && !grant) return new Response('Je hebt geen expliciete toegang tot Datawijsheid binnen deze organisatiecontext.',{status:403,headers:{'content-type':'text/plain; charset=utf-8'}});
+      return env.ASSETS.fetch(new Request(new URL('/datawijsheid.html'+(unitId?'?organizationUnitId='+encodeURIComponent(unitId):''),url),{method:'GET',headers:request.headers}));
+    }
+
     if (method==='GET' && ['/beleidskompas','/beleidskompas/','/beleidskompas.html'].includes(path)) {
       const app=await env.DB.prepare("SELECT id FROM applications WHERE id='beleidskompas' AND status='active'").first();
       if (!app) return new Response('Beleidskompas is nog niet geconfigureerd.',{status:503,headers:{'content-type':'text/plain; charset=utf-8'}});
