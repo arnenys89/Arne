@@ -69,7 +69,7 @@ function loadApiSource(source){
   $('dw-api-results').innerHTML=html;
  }).catch(error=>{$('dw-api-status').textContent='Bron niet beschikbaar';$('dw-api-results').innerHTML='<div class="dw-api-error">'+esc(error.message)+'</div>';});
 }
-let dwChart=null,dwCurrentRows=[];
+let dwChart=null,dwCurrentRows=[],dwCurrentQualityStatus='pending';
 async function loadAnalysisDatasets(){
  const unit=$('dw-level').value;if(!unit)return;
  const response=await fetch('/api/datawijsheid/datasets?organizationUnitId='+encodeURIComponent(unit));
@@ -121,7 +121,7 @@ async function loadSavedDatasets(){
  try{
   const response=await fetch('/api/datawijsheid/datasets?organizationUnitId='+encodeURIComponent(unit));
   const data=await response.json();if(!response.ok)throw new Error(data.error||'Datasets niet beschikbaar.');
-  $('dw-saved-datasets').innerHTML=data.datasets?.length?'<div class="dw-saved-list">'+data.datasets.map(d=>'<div class="dw-saved-item"><b>'+esc(d.name)+'</b><span>'+esc(d.domain)+' · '+esc(d.period_label||'Geen periode')+'</span><small>'+Number(d.row_count||0).toLocaleString('nl-BE')+' rijen · '+esc(d.aggregation_level)+(Number(d.contributing_datasets)>1?' · '+d.contributing_datasets+' instellingen':'')+'</small><small>'+esc(d.owner_name||'')+'</small></div>').join('')+'</div>':'<p class="dw-empty">Er zijn nog geen eigen datasets toegevoegd aan deze organisatiecontext.</p>';
+  $('dw-saved-datasets').innerHTML=data.datasets?.length?'<div class="dw-saved-list">'+data.datasets.map(d=>'<div class="dw-saved-item"><b>'+esc(d.name)+'</b><span>'+esc(d.domain)+' · '+esc(d.period_label||'Geen periode')+'</span><small>'+Number(d.row_count||0).toLocaleString('nl-BE')+' rijen · '+esc(d.aggregation_level)+(Number(d.contributing_datasets)>1?' · '+d.contributing_datasets+' instellingen':'')+'</small><small>'+(d.quality_status==='validated'?'Inhoudelijk gevalideerd':'Nog niet inhoudelijk gevalideerd')+'</small><small>'+esc(d.owner_name||'')+'</small></div>').join('')+'</div>':'<p class="dw-empty">Er zijn nog geen eigen datasets toegevoegd aan deze organisatiecontext.</p>';
  }catch(error){$('dw-saved-datasets').innerHTML='<div class="dw-api-error">'+esc(error.message)+'</div>';}
 }
 function parseUploadCsv(text){
@@ -149,7 +149,7 @@ async function importDataset(){
  const payload={organizationUnitId:unit,name,domain:$('dw-upload-domain').value,period_label:$('dw-upload-period').value.trim(),aggregation_level:$('dw-upload-level').value,rows};
  const response=await fetch('/api/datawijsheid/datasets',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
  const data=await response.json();if(!response.ok)throw new Error(data.error||'Importeren is mislukt.');
- $('dw-upload-status').textContent=data.row_count.toLocaleString('nl-BE')+' gegevensrijen succesvol geïmporteerd.';
+ $('dw-upload-status').textContent=data.row_count.toLocaleString('nl-BE')+' gegevensrijen geïmporteerd. De structuurcontrole is geslaagd; inhoudelijke validatie is nog vereist vóór beleidsmatig gebruik.';
  $('dw-upload-file').value='';$('dw-upload-name').value='';await loadSavedDatasets();await loadAnalysisDatasets();
 }
 const dwReady=init();
