@@ -143,7 +143,11 @@ export default {
       const unitId=url.searchParams.get('organizationUnitId')||'';
       const access=unitId?await env.DB.prepare("SELECT enabled FROM user_application_access_scopes WHERE user_id=? AND application_id='datawijsheid' AND organization_unit_id=?").bind(user.id,unitId).first():null;
       if(!superadmin&&(!access||Number(access.enabled)!==1))return new Response('Geen toegang tot Datawijsheid binnen deze organisatiecontext.',{status:403});
-      const source='https://opendata.dataplatform-onderwijs.vlaanderen.be/dataloep/mobiliteit-aantrekking-dataset-2025-2026-1okt.csv';
+      const schooljaar=String(url.searchParams.get('schooljaar')||'2025-2026');
+      const teldatum=String(url.searchParams.get('teldatum')||'1okt');
+      const allowedYears=new Set(Array.from({length:10},(_,i)=>(2017+i)+'-'+(2018+i)));
+      if(!allowedYears.has(schooljaar)||!['1okt','1feb'].includes(teldatum)||(schooljaar==='2026-2027'&&teldatum==='1feb'))return new Response('Ongeldig of niet beschikbaar schooljaar/teldatum.',{status:400});
+      const source='https://opendata.dataplatform-onderwijs.vlaanderen.be/dataloep/mobiliteit-aantrekking-dataset-'+schooljaar+'-'+teldatum+'.csv';
       try{
         const upstream=await fetch(source,{cf:{cacheTtl:3600,cacheEverything:true}});
         if(!upstream.ok)return new Response('De Vlaamse dataset is tijdelijk niet beschikbaar.',{status:502});
