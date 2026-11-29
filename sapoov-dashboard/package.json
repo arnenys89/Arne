@@ -6,7 +6,8 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "db:local": "wrangler d1 migrations apply sapoov-db --local",
-    "db:remote": "wrangler d1 migrations apply sapoov-db --remote"
+    "db:remote": "wrangler d1 migrations apply sapoov-db --remote",
+    "test": "node --test"
   },
   "dependencies": {
     "jose": "^6.1.0"
