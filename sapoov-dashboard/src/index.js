@@ -62,6 +62,102 @@ function explicitScopeEnabled(grants, unitId) {
   return grants.some(row => row.organization_unit_id === unitId && Number(row.enabled) === 1);
 }
 
+function isUnitWithin(units, nodeId, ancestorId) {
+  const byId=new Map(units.map(unit=>[unit.id,unit]));
+  let current=byId.get(nodeId),guard=0;
+  while(current&&guard++<=units.length){if(current.id===ancestorId)return true;current=byId.get(current.parent_id);}
+  return false;
+}
+function relatedToAnchor(units, unitId, anchorId) {
+  return isUnitWithin(units,unitId,anchorId)||isUnitWithin(units,anchorId,unitId);
+}
+function visibleOrganizationUnits(units, anchors) {
+  return units.filter(unit=>anchors.some(anchor=>relatedToAnchor(units,unit.id,anchor)));
+}
+function resolveOrganizationScope(units, anchors, selectedUnitId, superadmin=false) {
+  const selected=units.find(unit=>unit.id===selectedUnitId);
+  if(!selected)return null;
+  if(superadmin){
+    const unitIds=units.filter(unit=>isUnitWithin(units,unit.id,selectedUnitId)).map(unit=>unit.id);
+    return {selectedUnit:selected,roots:[selectedUnitId],unitIds};
+  }
+  const matching=anchors.filter(anchor=>relatedToAnchor(units,selectedUnitId,anchor));
+  if(!matching.length)return null;
+  let roots=[...new Set(matching.map(anchor=>isUnitWithin(units,selectedUnitId,anchor)?selectedUnitId:anchor))];
+  roots=roots.filter(root=>!roots.some(other=>other!==root&&isUnitWithin(units,root,other)));
+  const unitIds=units.filter(unit=>roots.some(root=>isUnitWithin(units,unit.id,root))).map(unit=>unit.id);
+  return {selectedUnit:selected,roots,unitIds};
+}
+async function resolveApplicationScope(db,userId,applicationId,selectedUnitId,superadmin=false) {
+  const [unitRows,grantRows]=await Promise.all([
+    db.prepare("SELECT id,parent_id,unit_type,name FROM organization_units WHERE active=1").all(),
+    db.prepare("SELECT organization_unit_id,enabled FROM user_application_access_scopes WHERE user_id=? AND application_id=?").bind(userId,applicationId).all()
+  ]);
+  const units=unitRows.results||[];
+  const anchors=superadmin?[]:grantRows.results.filter(row=>Number(row.enabled)===1).map(row=>row.organization_unit_id);
+  return resolveOrganizationScope(units,anchors,selectedUnitId,superadmin);
+}
+async function sourceIdsForScope(db, scope, sourceSystem='onderwijs') {
+  if(!scope?.unitIds?.length)return [];
+  const result=await db.prepare("SELECT DISTINCT source_id FROM organization_unit_source_ids WHERE source_system=? AND active=1 AND organization_unit_id IN (SELECT value FROM json_each(?))")
+    .bind(sourceSystem,JSON.stringify(scope.unitIds)).all();
+  return (result.results||[]).map(row=>String(row.source_id));
+}
+function parseCsvRows(input) {
+  const rows=[];let row=[],field='',quoted=false;
+  for(let i=0;i<input.length;i++){
+    const ch=input[i];
+    if(quoted){if(ch==='"'&&input[i+1]==='"'){field+='"';i++;}else if(ch==='"')quoted=false;else field+=ch;}
+    else if(ch==='"')quoted=true;
+    else if(ch===','){row.push(field);field='';}
+    else if(ch==='\n'){row.push(field);rows.push(row);row=[];field='';}
+    else if(ch!=='\r')field+=ch;
+  }
+  if(field.length||row.length){row.push(field);rows.push(row);}
+  return rows;
+}
+function csvCell(value) {
+  const text=String(value??'');
+  return /[",\r\n]/.test(text)?'"'+text.replace(/"/g,'""')+'"':text;
+}
+function filterCsvToSourceIds(input, allowedIds) {
+  if(!allowedIds.length)return null;
+  const rows=parseCsvRows(input);
+  if(!rows.length)return null;
+  const normalize=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  const headers=rows[0].map(normalize);
+  const candidates=['nummerinstelling','instellingsnummer','instellingnummer','schoolnummer','instellingscode','instellingid','nummeronderwijsinstelling'];
+  const index=headers.findIndex(header=>candidates.some(candidate=>header===candidate||header.includes(candidate)));
+  if(index<0)return null;
+  const allowed=new Set(allowedIds.map(String));
+  const filtered=[rows[0],...rows.slice(1).filter(row=>allowed.has(String(row[index]??'').trim()))];
+  return {csv:filtered.map(row=>row.map(csvCell).join(',')).join('\r\n'),rows:filtered.length-1,header:rows[0][index]};
+}
+function filterJsonToSourceIds(value, allowedIds, state={matched:0}) {
+  const allowed=new Set(allowedIds.map(String));
+  const candidates=new Set(['instellingsnummer','nummerinstelling','instellingnummer','schoolnummer','instellingscode','instellingid','nummeronderwijsinstelling']);
+  const norm=key=>String(key).toLowerCase().replace(/[^a-z0-9]/g,'');
+  if(Array.isArray(value)){
+    const out=value.map(item=>filterJsonToSourceIds(item,allowedIds,state)).filter(item=>item!==null);
+    return out;
+  }
+  if(value&&typeof value==='object'){
+    const idKey=Object.keys(value).find(key=>candidates.has(norm(key)));
+    if(idKey){
+      if(!allowed.has(String(value[idKey])))return null;
+      state.matched++;
+      return value;
+    }
+    const out={};
+    for(const [key,item] of Object.entries(value)){
+      const filtered=filterJsonToSourceIds(item,allowedIds,state);
+      if(filtered!==null)out[key]=filtered;
+    }
+    return out;
+  }
+  return value;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -83,27 +179,31 @@ export default {
           FROM user_application_role_scopes s JOIN roles r ON r.id=s.role_id JOIN applications a ON a.id=s.application_id
           WHERE s.user_id=? AND a.status!='hidden' ORDER BY a.sort_order,a.name,r.name`).bind(user.id).all()
       ]);
-      const contexts=superadmin ? units.results : units.results.filter(unit =>
-        access.results.some(grant=>grant.organization_unit_id===unit.id&&Number(grant.enabled)===1)
-      );
+      const allAnchors=superadmin?[]:[...new Set(access.results.filter(grant=>Number(grant.enabled)===1).map(grant=>grant.organization_unit_id))];
+      const contexts=superadmin?units.results:visibleOrganizationUnits(units.results,allAnchors);
       const requestedUnitId=url.searchParams.get('organizationUnitId')||'';
-      const selectedUnit=requestedUnitId ? contexts.find(unit=>unit.id===requestedUnitId) : null;
-      if(requestedUnitId&&!selectedUnit) return json({error:'Je hebt geen expliciete toegang tot deze organisatiecontext.'},403);
-      // Superadmins see the complete application catalogue even before choosing a working context.
-      // Selecting a context is still required before opening context-bound modules.
+      const selectedUnit=requestedUnitId?contexts.find(unit=>unit.id===requestedUnitId):null;
+      if(requestedUnitId&&!selectedUnit)return json({error:'Deze organisatiecontext valt buiten je toegewezen school-, bestuurs- of koepelbereik.'},403);
       const visibleApps=selectedUnit
-        ? (superadmin ? apps.results : apps.results.filter(app =>
-            explicitScopeEnabled(access.results.filter(x=>x.application_id===app.id),selectedUnit.id)
-          ))
-        : (superadmin ? apps.results : []);
-      const visibleAppIds=new Set(visibleApps.map(x=>x.id));
-      const assignments=selectedUnit ? roleRows.results.filter(row =>
-        row.organization_unit_id===selectedUnit.id&&Number(row.enabled)===1&&visibleAppIds.has(row.application_id)
-      ).map(row=>({...row,permissions:JSON.parse(row.permissions_json||'[]')})) : [];
+        ? (superadmin?apps.results:apps.results.filter(app=>{
+            const anchors=access.results.filter(x=>x.application_id===app.id&&Number(x.enabled)===1).map(x=>x.organization_unit_id);
+            return resolveOrganizationScope(units.results,anchors,selectedUnit.id,false)!==null;
+          }))
+        : (superadmin?apps.results:[]);
+      const visibleAppIds=new Set(visibleApps.map(app=>app.id));
+      const assignments=selectedUnit?roleRows.results.filter(row=>{
+        if(Number(row.enabled)!==1||!visibleAppIds.has(row.application_id))return false;
+        const anchors=access.results.filter(x=>x.application_id===row.application_id&&Number(x.enabled)===1).map(x=>x.organization_unit_id);
+        return anchors.some(anchor=>relatedToAnchor(units.results,selectedUnit.id,anchor))&&relatedToAnchor(units.results,selectedUnit.id,row.organization_unit_id);
+      }).map(row=>({...row,permissions:JSON.parse(row.permissions_json||'[]')})):[];
+      const dataScope=selectedUnit?Object.fromEntries(visibleApps.map(app=>{
+        const anchors=access.results.filter(x=>x.application_id===app.id&&Number(x.enabled)===1).map(x=>x.organization_unit_id);
+        return [app.id,resolveOrganizationScope(units.results,anchors,selectedUnit.id,superadmin)?.roots||[]];
+      })):{};
       return json({
         user:{id:user.id,email:user.email,display_name:user.display_name},superadmin,
         contexts:contexts.map(({id,parent_id,unit_type,name})=>({id,parent_id,unit_type,name})),
-        selectedOrganizationUnit:selectedUnit,
+        selectedOrganizationUnit:selectedUnit,dataScope,
         applications:visibleApps,assignments
       });
     }
@@ -120,22 +220,20 @@ export default {
           FROM user_application_role_scopes s JOIN roles r ON r.id=s.role_id
           WHERE s.user_id=? AND s.application_id=? ORDER BY r.name`).bind(user.id,app.id).all()
       ]);
-      const available=access.results.filter(x=>Number(x.enabled)===1).map(x=>x.organization_unit_id);
+      const anchors=access.results.filter(x=>Number(x.enabled)===1).map(x=>x.organization_unit_id);
+      const candidateUnits=superadmin?units.results:visibleOrganizationUnits(units.results,anchors);
       let unitId=url.searchParams.get('organizationUnitId')||'';
-      if(!unitId&&available.length===1)unitId=available[0];
-      const candidateUnits=superadmin?units.results:units.results.filter(x=>available.includes(x.id));
       if(!unitId&&candidateUnits.length===1)unitId=candidateUnits[0].id;
       if(!unitId&&candidateUnits.length>1)return json({error:'Kies eerst een organisatiecontext.',requiresOrganizationContext:true,organizationUnits:candidateUnits.map(x=>({id:x.id,name:x.name,type:x.unit_type}))},409);
-      if(!unitId)return json({error:'Je hebt geen expliciete toegang tot deze toepassing.'},403);
-      const selectedUnit=units.results.find(x=>x.id===unitId);
-      if(!selectedUnit)return json({error:'De gekozen organisatiecontext bestaat niet.'},404);
-      if(!superadmin&&!explicitScopeEnabled(access.results,unitId))return json({error:'Je hebt geen expliciete toegang tot deze toepassing binnen deze organisatiecontext.'},403);
-      const roles=roleRows.results.filter(row=>row.organization_unit_id===unitId&&Number(row.enabled)===1)
-        .map(row=>({id:row.role_id,name:row.name,description:row.description,permissions:JSON.parse(row.permissions_json||'[]')}));
+      if(!unitId)return json({error:'Je hebt geen toegang tot deze toepassing.'},403);
+      const scope=resolveOrganizationScope(units.results,anchors,unitId,superadmin);
+      if(!scope)return json({error:'Deze organisatiecontext valt buiten je toegewezen bereik.'},403);
+      const roles=roleRows.results.filter(row=>Number(row.enabled)===1&&anchors.some(anchor=>relatedToAnchor(units.results,unitId,anchor))&&relatedToAnchor(units.results,unitId,row.organization_unit_id))
+        .map(row=>({id:row.role_id,name:row.name,description:row.description,permissions:JSON.parse(row.permissions_json||'[]'),scopeUnitId:row.organization_unit_id}));
       return json({
         user:{id:user.id,email:user.email,display_name:user.display_name},
-        application:{id:app.id,name:app.name},organizationUnit:{id:selectedUnit.id,name:selectedUnit.name,type:selectedUnit.unit_type},
-        organizationUnits:[{id:selectedUnit.id,name:selectedUnit.name}],roles,authorized:true
+        application:{id:app.id,name:app.name},organizationUnit:{id:scope.selectedUnit.id,name:scope.selectedUnit.name,type:scope.selectedUnit.unit_type},
+        organizationUnits:[{id:scope.selectedUnit.id,name:scope.selectedUnit.name}],dataScopeUnitIds:scope.unitIds,scopeRoots:scope.roots,roles,authorized:true
       });
     }
 
