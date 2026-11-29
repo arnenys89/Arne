@@ -235,3 +235,10 @@ De volgende onderdelen zijn in de feature branch zichtbaar geïntegreerd: themat
 De volgende ontwikkelstappen blijven noodzakelijk: (1) per schooljaar alle CSV-links en schema's verifiëren; (2) bronimport en datasetversiebeheer; (3) instelling-/vestigingsplaatsmapping; (4) canonieke indicatorcontracten; (5) gevalideerde leerlingen-, kenmerken-, loopbaan- en afwezigheidsdata; (6) privacyveilige benchmarking en gecombineerde analyses; (7) automatische signalen na voldoende historische dekking.
 
 Deze uitbreiding blijft op `feature/sapoov-central-dashboard`. Er is geen productie-uitrol of PR-merge uitgevoerd.
+
+
+## Aanvulling: organisatiebinding en gegevensafscherming
+
+Datawijsheid gebruikt de globale gebruiker-organisatiebinding als maximale gegevensgrens. De afzonderlijke Datawijsheid-toegang en rol worden daarmee doorsneden. Een schoolgebruiker kan het bestuurs- of koepelniveau selecteren, maar de gegevenswortel blijft de eigen school. Bestuurs- en koepelgebruikers krijgen alleen de scholen/besturen binnen hun expliciete binding. De superadmin kan alles raadplegen.
+
+De Worker filtert AGODI- en Dataloep-CSV's en Onderwijs-API-JSON server-side op officiële instellingsnummers. Datasetcatalogus, datasetrijen en imports gebruiken dezelfde effectieve scope. Imports op bestuurs- en koepelniveau vereisen een herkenbare officiële instellingsnummerkolom; een CSV met organisatie-ID's wordt tegen het toegestane bereik gevalideerd. Datawijsheid-leesrechten en importrechten zijn gescheiden.
