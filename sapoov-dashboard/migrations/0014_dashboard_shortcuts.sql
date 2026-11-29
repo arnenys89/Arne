@@ -37,4 +37,3 @@ CREATE TABLE IF NOT EXISTS dashboard_shortcut_users (
 CREATE INDEX IF NOT EXISTS idx_dashboard_shortcut_users_user
   ON dashboard_shortcut_users(user_id,relation,shortcut_id);
 
-INSERT INTO d1_migrations(name) VALUES ('0014_dashboard_shortcuts.sql');
