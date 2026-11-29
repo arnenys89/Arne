@@ -139,7 +139,7 @@ async function importDataset(){
  $('dw-upload-status').textContent=data.row_count.toLocaleString('nl-BE')+' gegevensrijen succesvol geïmporteerd.';
  $('dw-upload-file').value='';$('dw-upload-name').value='';await loadSavedDatasets();await loadAnalysisDatasets();
 }
-const dwReady=const dwReady=init();
+const dwReady=init();
 /* Overzicht 1: leerlingenstromen naar een geselecteerde vestigingsplaats */
 let flowMap=null, flowLayer=null, flowRows=[], flowFeatures=[], flowSelected=null, flowLoading=false;
 const flowYears=Array.from({length:10},(_,i)=>2017+i);
