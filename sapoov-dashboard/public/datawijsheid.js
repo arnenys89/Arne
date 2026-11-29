@@ -1,4 +1,21 @@
 
+
+async function saveIndicatorContract(){
+ const value=id=>$(id).value.trim();
+ const payload={organizationUnitId:value('dw-level'),code:value('dw-ind-code'),name:value('dw-ind-name'),domain:value('dw-ind-domain'),definition:value('dw-ind-definition'),source_name:value('dw-ind-source'),source_url:value('dw-ind-url'),source_version:value('dw-ind-version'),unit:value('dw-ind-unit'),population:value('dw-ind-population'),period_type:value('dw-ind-period'),organization_level:value('dw-ind-level'),aggregation_rule:value('dw-ind-aggregation'),value_field:value('dw-ind-value'),numerator_field:value('dw-ind-numerator'),denominator_field:value('dw-ind-denominator'),weight_field:value('dw-ind-weight'),dimensions:value('dw-ind-dimensions').split(',').map(x=>x.trim()).filter(Boolean),privacy_rule:value('dw-ind-privacy')};
+ const response=await fetch('/api/datawijsheid/indicatoren',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+ const data=await response.json();if(!response.ok)throw new Error(data.errors?.join(' ')||data.error||'Indicatorcontract kon niet worden opgeslagen.');
+ $('dw-indicator-save-status').textContent=data.code+' opgeslagen met status: '+data.quality_status+'.';
+ $('dw-indicator-form').reset();$('dw-ind-domain').value='Leerlingen';await loadIndicatorCatalog();
+}
+async function validateIndicatorContractInUi(){
+ const code=$('dw-ind-validate-code').value;if(!code)throw new Error('Selecteer eerst een indicator.');
+ const evidence={source_verified:$('dw-evidence-source').checked,schema_verified:$('dw-evidence-schema').checked,definition_verified:$('dw-evidence-definition').checked,population_verified:$('dw-evidence-population').checked,period_verified:$('dw-evidence-period').checked,aggregation_verified:$('dw-evidence-aggregation').checked,organization_mapping_verified:$('dw-evidence-mapping').checked,privacy_verified:$('dw-evidence-privacy').checked};
+ const response=await fetch('/api/datawijsheid/indicatoren/'+encodeURIComponent(code)+'/valideren',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({organizationUnitId:$('dw-level').value,evidence})});
+ const data=await response.json();if(!response.ok)throw new Error((data.missing||[]).join(', ')||data.error||'Indicatorvalidatie mislukt.');
+ $('dw-indicator-validation-status').textContent='Indicator '+code+' is gevalideerd.';
+ $('dw-indicator-validation-form').reset();await loadIndicatorCatalog();
+}
 async function loadIndicatorCatalog(){
  const unit=$('dw-level')?.value;if(!unit)return;
  const node=$('dw-indicator-list');if(!node)return;
@@ -7,6 +24,7 @@ async function loadIndicatorCatalog(){
   const response=await fetch('/api/datawijsheid/indicatoren?organizationUnitId='+encodeURIComponent(unit));
   const data=await response.json();if(!response.ok)throw new Error(data.error||'Indicatorcatalogus niet beschikbaar.');
   const items=data.indicators||[];$('dw-indicator-count').textContent=items.length+' indicator(en)';
+  const validateSelect=$('dw-ind-validate-code');if(validateSelect){const previous=validateSelect.value;validateSelect.innerHTML='<option value="">Selecteer indicator</option>'+items.map(item=>'<option value="'+esc(item.code)+'">'+esc(item.code)+' · '+esc(item.name)+'</option>').join('');if(items.some(item=>item.code===previous))validateSelect.value=previous;}
   if(!items.length){node.innerHTML='<p class="dw-empty">Er zijn nog geen indicatorcontracten geregistreerd voor deze organisatiecontext. Nieuwe indicatoren worden pas zichtbaar na registratie door een databeheerder.</p>';return;}
   node.innerHTML='<div class="dw-table-wrap"><table class="dw-data-table"><thead><tr><th>Indicator</th><th>Definitie en populatie</th><th>Bron</th><th>Eenheid / aggregatie</th><th>Status</th></tr></thead><tbody>'+items.map(item=>'<tr><td><b>'+esc(item.name)+'</b><br><small>'+esc(item.code)+' · '+esc(item.domain)+'</small></td><td>'+esc(item.definition)+'<br><small>Populatie: '+esc(item.population)+' · Periode: '+esc(item.period_type)+'</small></td><td>'+esc(item.source_name)+(item.source_url?' · <a href="'+esc(item.source_url)+'" target="_blank" rel="noopener">bron ↗</a>':'')+'<br><small>'+esc(item.source_version||'Versie niet ingevuld')+'</small></td><td>'+esc(item.unit)+'<br><small>'+esc(item.aggregation_rule)+'</small></td><td><span class="dw-status-'+(item.quality_status==='gevalideerd'?'live':'pending')+'">'+esc(item.quality_status.replace('_',' '))+'</span></td></tr>').join('')+'</tbody></table></div>';
  }catch(error){node.innerHTML='<p class="dw-api-error">'+esc(error.message)+'</p>';}
@@ -20,6 +38,8 @@ async function init(){
   $('identity').textContent=(data.user.display_name||data.user.email)+' · '+data.user.email;
   const dataRoles=(data.assignments||[]).filter(row=>row.application_id==='datawijsheid');
   const canImport=Boolean(data.superadmin||dataRoles.some(role=>(role.permissions||[]).includes('*')||(role.permissions||[]).includes('data.import')));
+  const canManageIndicators=Boolean(data.superadmin||dataRoles.some(role=>(role.permissions||[]).includes('*')||(role.permissions||[]).includes('data.manage')));
+  const indicatorAdmin=$('dw-indicator-admin');if(indicatorAdmin){indicatorAdmin.hidden=!canManageIndicators;indicatorAdmin.style.display=canManageIndicators?'':'none';}
   const uploadGrid=document.querySelector('.dw-upload-grid');
   if(uploadGrid){uploadGrid.hidden=!canImport;uploadGrid.style.display=canImport?'':'none';}
   const uploadHeading=document.querySelector('.dw-upload-panel .panel-heading h3');
@@ -35,6 +55,8 @@ async function init(){
   document.querySelectorAll('.dw-api-load').forEach(button=>button.addEventListener('click',()=>loadApiSource(button.dataset.source)));
   $('dw-refresh-sources').addEventListener('click',()=>{ $('dw-api-results').innerHTML='<p class="dw-empty">Kies een bron om de meest recente gegevens op te halen.</p>'; $('dw-api-status').textContent='Klaar';});
   $('dw-upload-submit').addEventListener('click',()=>importDataset().catch(error=>{$('dw-upload-status').textContent=error.message;}));
+  $('dw-indicator-form')?.addEventListener('submit',event=>{event.preventDefault();saveIndicatorContract().catch(error=>$('dw-indicator-save-status').textContent=error.message);});
+  $('dw-indicator-validation-form')?.addEventListener('submit',event=>{event.preventDefault();validateIndicatorContractInUi().catch(error=>$('dw-indicator-validation-status').textContent=error.message);});
   $('dw-level').addEventListener('change',()=>{loadSavedDatasets();loadIndicatorCatalog();loadAnalysisDatasets().catch(e=>$('dw-analysis-status').textContent=e.message);});
   $('dw-analysis-dataset').addEventListener('change',()=>loadAnalysisRows($('dw-analysis-dataset').value).catch(e=>$('dw-analysis-status').textContent=e.message));
   $('dw-chart-x').addEventListener('change',renderAnalysisChart);$('dw-chart-y').addEventListener('change',renderAnalysisChart);$('dw-chart-type').addEventListener('change',renderAnalysisChart);$('dw-chart-aggregation')?.addEventListener('change',renderAnalysisChart);
