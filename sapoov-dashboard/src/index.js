@@ -175,7 +175,7 @@ export default {
         env.DB.prepare("SELECT * FROM applications WHERE status!='hidden' ORDER BY sort_order,name").all(),
         env.DB.prepare("SELECT id,parent_id,unit_type,name FROM organization_units WHERE active=1 ORDER BY sort_order,name").all(),
         env.DB.prepare("SELECT application_id,organization_unit_id,enabled,scope_verified FROM user_application_access_scopes WHERE user_id=?").bind(user.id).all(),
-        env.DB.prepare(`SELECT s.application_id,s.role_id,s.organization_unit_id,s.enabled,r.name AS role,r.permissions_json,a.name AS application_name,a.url
+        env.DB.prepare(`SELECT s.application_id,s.role_id,s.organization_unit_id,s.enabled,s.scope_verified,r.name AS role,r.permissions_json,a.name AS application_name,a.url
           FROM user_application_role_scopes s JOIN roles r ON r.id=s.role_id JOIN applications a ON a.id=s.application_id
           WHERE s.user_id=? AND a.status!='hidden' ORDER BY a.sort_order,a.name,r.name`).bind(user.id).all()
       ]);
@@ -192,13 +192,13 @@ export default {
         : (superadmin?apps.results:[]);
       const visibleAppIds=new Set(visibleApps.map(app=>app.id));
       const assignments=selectedUnit?roleRows.results.filter(row=>{
-        if(Number(row.enabled)!==1||!visibleAppIds.has(row.application_id))return false;
-        const anchors=access.results.filter(x=>x.application_id===row.application_id&&Number(x.enabled)===1).map(x=>x.organization_unit_id);
+        if(Number(row.enabled)!==1||Number(row.scope_verified)!==1||!visibleAppIds.has(row.application_id))return false;
+        const anchors=access.results.filter(x=>x.application_id===row.application_id&&Number(x.enabled)===1&&Number(x.scope_verified)===1).map(x=>x.organization_unit_id);
         const scope=resolveOrganizationScope(units.results,anchors,selectedUnit.id,superadmin);
         return Boolean(scope&&scope.roots.some(root=>relatedToAnchor(units.results,root,row.organization_unit_id)));
       }).map(row=>({...row,permissions:JSON.parse(row.permissions_json||'[]')})):[];
       const dataScope=selectedUnit?Object.fromEntries(visibleApps.map(app=>{
-        const anchors=access.results.filter(x=>x.application_id===app.id&&Number(x.enabled)===1).map(x=>x.organization_unit_id);
+        const anchors=access.results.filter(x=>x.application_id===app.id&&Number(x.enabled)===1&&Number(x.scope_verified)===1).map(x=>x.organization_unit_id);
         return [app.id,resolveOrganizationScope(units.results,anchors,selectedUnit.id,superadmin)?.roots||[]];
       })):{};
       return json({
@@ -217,7 +217,7 @@ export default {
       const [units,access,roleRows]=await Promise.all([
         env.DB.prepare("SELECT id,parent_id,unit_type,name FROM organization_units WHERE active=1").all(),
         env.DB.prepare("SELECT organization_unit_id,enabled,scope_verified FROM user_application_access_scopes WHERE user_id=? AND application_id=?").bind(user.id,app.id).all(),
-        env.DB.prepare(`SELECT s.role_id,s.organization_unit_id,s.enabled,r.name,r.description,r.permissions_json
+        env.DB.prepare(`SELECT s.role_id,s.organization_unit_id,s.enabled,s.scope_verified,r.name,r.description,r.permissions_json
           FROM user_application_role_scopes s JOIN roles r ON r.id=s.role_id
           WHERE s.user_id=? AND s.application_id=? ORDER BY r.name`).bind(user.id,app.id).all()
       ]);
@@ -229,7 +229,7 @@ export default {
       if(!unitId)return json({error:'Je hebt geen toegang tot deze toepassing.'},403);
       const scope=resolveOrganizationScope(units.results,anchors,unitId,superadmin);
       if(!scope)return json({error:'Deze organisatiecontext valt buiten je toegewezen bereik.'},403);
-      const roles=roleRows.results.filter(row=>Number(row.enabled)===1&&scope.roots.some(root=>relatedToAnchor(units.results,root,row.organization_unit_id)))
+      const roles=roleRows.results.filter(row=>Number(row.enabled)===1&&Number(row.scope_verified)===1&&scope.roots.some(root=>relatedToAnchor(units.results,root,row.organization_unit_id)))
         .map(row=>({id:row.role_id,name:row.name,description:row.description,permissions:JSON.parse(row.permissions_json||'[]'),scopeUnitId:row.organization_unit_id}));
       return json({
         user:{id:user.id,email:user.email,display_name:user.display_name},
@@ -377,7 +377,7 @@ export default {
         env.DB.prepare("SELECT organization_unit_id,enabled,scope_verified FROM user_application_access_scopes WHERE user_id=? AND application_id='datawijsheid'").bind(user.id).all(),
         env.DB.prepare("SELECT organization_unit_id,enabled,scope_verified FROM user_application_role_scopes WHERE user_id=? AND application_id='datawijsheid'").bind(user.id).all()
       ]);
-      const anchors=accessRows.results.filter(x=>Number(x.enabled)===1).map(x=>x.organization_unit_id);
+      const anchors=accessRows.results.filter(x=>Number(x.enabled)===1&&Number(x.scope_verified)===1).map(x=>x.organization_unit_id);
       let unitId=url.searchParams.get('organizationUnitId')||'';
       const visible=superadmin?units.results:visibleOrganizationUnits(units.results,anchors);
       if(!unitId&&visible.length===1)unitId=visible[0].id;
