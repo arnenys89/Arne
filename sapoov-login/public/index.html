@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="nl-BE">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#d7ad01">
+  <meta name="description" content="Centrale toegang tot de digitale werkomgeving van SAPOV — Provinciaal Onderwijs Oost-Vlaanderen.">
+  <title>Aanmelden | SAPOV</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --yellow: #d7ad01;
+      --grey: #555555;
+      --ink: #202020;
+      --muted: #686868;
+      --line: #e8e6df;
+      --surface: #ffffff;
+      --page: #f5f4f0;
+    }
+    * { box-sizing: border-box; }
+    html { min-height: 100%; }
+    body {
+      min-height: 100vh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      padding: 28px 18px;
+      color: var(--ink);
+      background:
+        radial-gradient(ellipse at 12% 10%, rgba(215,173,1,.13), transparent 34rem),
+        radial-gradient(ellipse at 92% 92%, rgba(85,85,85,.08), transparent 32rem),
+        var(--page);
+      font-family: "Meta Pro", "Segoe UI", Arial, sans-serif;
+      font-weight: 300;
+    }
+    .shell { width: min(100%, 480px); }
+    .card {
+      overflow: hidden;
+      background: var(--surface);
+      border: 1px solid rgba(32,32,32,.07);
+      border-radius: 22px;
+      box-shadow: 0 24px 70px rgba(32,32,32,.09);
+    }
+    .accent { height: 7px; background: var(--yellow); }
+    .content { padding: clamp(26px, 7vw, 42px); }
+    .brand { display: flex; align-items: center; gap: 13px; }
+    .mark {
+      width: 48px; height: 48px; flex: 0 0 48px;
+      display: grid; grid-template-columns: repeat(2, 1fr);
+      gap: 4px; padding: 11px;
+      border-radius: 14px; background: var(--yellow);
+    }
+    .mark span { border: 2px solid #fff; border-radius: 3px; }
+    .brand-name { font-size: 24px; line-height: 1.05; font-weight: 700; letter-spacing: .045em; }
+    .brand-sub { margin-top: 5px; color: var(--muted); font-size: 10px; font-weight: 600; letter-spacing: .11em; }
+    .rule { height: 1px; margin: 30px 0; background: var(--line); }
+    .eyebrow { margin: 0 0 10px; color: var(--grey); font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+    h1 { margin: 0; font-size: clamp(30px, 7vw, 38px); line-height: 1.12; letter-spacing: -.035em; font-weight: 600; }
+    .intro { margin: 14px 0 27px; color: var(--muted); font-size: 15px; line-height: 1.65; }
+    .login-panel {
+      padding: 20px;
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      background: #faf9f6;
+    }
+    .login-title { margin: 0 0 7px; font-size: 15px; font-weight: 700; }
+    .login-copy { margin: 0 0 18px; color: var(--muted); font-size: 13px; line-height: 1.55; }
+    .button {
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      width: 100%; min-height: 52px; padding: 14px 18px;
+      border: 0; border-radius: 10px;
+      background: var(--yellow); color: #171717;
+      font: inherit; font-size: 15px; font-weight: 700;
+      text-decoration: none; text-align: center;
+      transition: transform .15s ease, box-shadow .15s ease, background .15s ease;
+    }
+    .button:hover { background: #e1b900; box-shadow: 0 7px 18px rgba(215,173,1,.22); transform: translateY(-1px); }
+    .button:focus-visible { outline: 3px solid #202020; outline-offset: 3px; }
+    .arrow { font-size: 20px; line-height: 1; }
+    .security { display: flex; align-items: flex-start; gap: 10px; margin-top: 18px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .shield { flex: 0 0 auto; width: 18px; height: 18px; color: var(--grey); }
+    footer { padding: 20px 10px 0; color: #77736a; font-size: 11px; line-height: 1.6; text-align: center; }
+    @media (max-width: 380px) { .content { padding: 24px 20px; } .rule { margin: 24px 0; } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; } }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <section class="card" aria-labelledby="welcome-title">
+      <div class="accent" aria-hidden="true"></div>
+      <div class="content">
+        <div class="brand" aria-label="SAPOV — Smart Apps voor Provinciaal Onderwijs Oost-Vlaanderen">
+          <span class="mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+          <span>
+            <span class="brand-name">SAPOV</span>
+            <span class="brand-sub">SMART APPS · POOV</span>
+          </span>
+        </div>
+
+        <div class="rule" aria-hidden="true"></div>
+
+        <p class="eyebrow">Provinciaal Onderwijs Oost-Vlaanderen</p>
+        <h1 id="welcome-title">Welkom bij SAPOV.</h1>
+        <p class="intro">Eén centrale toegang tot de digitale werkomgeving en toepassingen van het provinciaal onderwijs.</p>
+
+        <section class="login-panel" aria-label="Aanmelden">
+          <p class="login-title">Aanmelden met je schoolaccount</p>
+          <p class="login-copy">Ga veilig verder naar SAPOV. Je identiteit wordt gecontroleerd via de centrale aanmeldomgeving.</p>
+          <a class="button" href="https://sapoov.be/" rel="noopener">
+            Aanmelden bij SAPOV <span class="arrow" aria-hidden="true">→</span>
+          </a>
+        </section>
+
+        <div class="security">
+          <svg class="shield" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 3 19 6v5.2c0 4.7-2.9 7.9-7 9.8-4.1-1.9-7-5.1-7-9.8V6l7-3Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+            <path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Je aanmelding verloopt via Cloudflare Access. SAPOV bewaart zelf geen wachtwoorden.</span>
+        </div>
+      </div>
+    </section>
+    <footer>Beveiligde digitale werkomgeving<br>Smart Apps voor Provinciaal Onderwijs Oost-Vlaanderen</footer>
+  </main>
+</body>
+</html>
