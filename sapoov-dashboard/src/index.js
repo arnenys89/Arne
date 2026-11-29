@@ -437,7 +437,7 @@ export default {
     if (path.startsWith('/api/admin/')) {
       if (!superadmin) return json({error:'Alleen de centrale superadministrator mag gebruikers en rechten beheren.'},403);
       if (method==='GET' && path==='/api/admin/rights-matrix') {
-        const [userRows,appRows,roleRows,unitRows,assignmentRows,accessRows,accessScopeRows,roleScopeRows,sourceMappingRows]=await Promise.all([
+        const [userRows,appRows,roleRows,unitRows,assignmentRows,accessRows,accessScopeRows,roleScopeRows,sourceMappingRows,membershipScopeRows]=await Promise.all([
           env.DB.prepare("SELECT id,email,display_name,status,created_at FROM users ORDER BY email").all(),
           env.DB.prepare("SELECT * FROM applications WHERE status!='hidden' ORDER BY sort_order,name").all(),
           env.DB.prepare("SELECT * FROM roles WHERE application_id IS NOT NULL ORDER BY application_id,name").all(),
@@ -447,15 +447,38 @@ export default {
           env.DB.prepare("SELECT user_id,application_id,enabled FROM user_application_access").all(),
           env.DB.prepare("SELECT user_id,application_id,organization_unit_id,enabled,scope_verified FROM user_application_access_scopes").all(),
           env.DB.prepare("SELECT user_id,application_id,role_id,organization_unit_id,enabled,scope_verified FROM user_application_role_scopes").all(),
-          env.DB.prepare("SELECT organization_unit_id,source_system,source_id,source_label,active,updated_by,updated_at FROM organization_unit_source_ids ORDER BY source_system,organization_unit_id,source_id").all()
+          env.DB.prepare("SELECT organization_unit_id,source_system,source_id,source_label,active,updated_by,updated_at FROM organization_unit_source_ids ORDER BY source_system,organization_unit_id,source_id").all(),
+          env.DB.prepare("SELECT user_id,organization_unit_id,enabled,scope_verified,updated_by,updated_at FROM user_organization_memberships").all()
         ]);
         return json({
           users:userRows.results,applications:appRows.results,
           roles:roleRows.results.map(r=>({...r,permissions:JSON.parse(r.permissions_json||'[]')})),
           assignments:assignmentRows.results,access:accessRows.results,
           organizationUnits:unitRows.results,accessScopes:accessScopeRows.results,roleScopes:roleScopeRows.results,
-          sourceMappings:sourceMappingRows.results
+          sourceMappings:sourceMappingRows.results,memberships:membershipScopeRows.results
         });
+      }
+      if (method==='POST' && path==='/api/admin/organization-memberships') {
+        const b=await bodyJson(request);
+        const userId=String(b?.userId||''),unitId=String(b?.organizationUnitId||'');
+        if(!userId||!unitId||typeof b.enabled!=='boolean')return json({error:'Gebruiker, organisatie-eenheid en status zijn verplicht.'},400);
+        const [target,unit]=await Promise.all([
+          env.DB.prepare("SELECT id,email FROM users WHERE id=?").bind(userId).first(),
+          env.DB.prepare("SELECT id,unit_type FROM organization_units WHERE id=? AND active=1").bind(unitId).first()
+        ]);
+        if(!target||!unit)return json({error:'Gebruiker of organisatie-eenheid niet gevonden of niet actief.'},404);
+        await env.DB.prepare(`INSERT INTO user_organization_memberships(user_id,organization_unit_id,enabled,scope_verified,updated_by)
+          VALUES(?,?,?,1,?) ON CONFLICT(user_id,organization_unit_id) DO UPDATE SET enabled=excluded.enabled,scope_verified=1,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP`)
+          .bind(userId,unitId,b.enabled?1:0,user.email).run();
+        await audit(env.DB,user,'organization.membership.update','user_organization_membership',userId,{organizationUnitId:unitId,enabled:b.enabled});
+        return json({ok:true,enabled:b.enabled});
+      }
+      if (method==='DELETE' && path==='/api/admin/organization-memberships') {
+        const userId=url.searchParams.get('userId')||'',unitId=url.searchParams.get('organizationUnitId')||'';
+        if(!userId||!unitId)return json({error:'Gebruiker en organisatie-eenheid zijn verplicht.'},400);
+        await env.DB.prepare("DELETE FROM user_organization_memberships WHERE user_id=? AND organization_unit_id=?").bind(userId,unitId).run();
+        await audit(env.DB,user,'organization.membership.delete','user_organization_membership',userId,{organizationUnitId:unitId});
+        return json({ok:true});
       }
       if (method==='GET' && path==='/api/admin/source-mappings') {
         const result=await env.DB.prepare(`SELECT m.organization_unit_id,m.source_system,m.source_id,m.source_label,m.active,m.updated_by,m.updated_at,u.name AS organization_name,u.unit_type
