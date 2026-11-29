@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveOrganizationScope, intersectOrganizationScopes, filterCsvToSourceIds, filterJsonToSourceIds, validateImportedDataset, resolveImportedRowUnits, validateIndicatorContract, validateIndicatorEvidence } from '../src/index.js';
+import { resolveOrganizationScope, intersectOrganizationScopes, filterCsvToSourceIds, filterJsonToSourceIds, validateImportedDataset, resolveImportedRowUnits, validateIndicatorContract, validateIndicatorEvidence, validateDatasetEvidence } from '../src/index.js';
 
 const units = [
   { id: 'umbrella', parent_id: null, unit_type: 'koepel', name: 'Koepel' },
@@ -198,5 +198,15 @@ test('indicator validation cannot be completed without all evidence checks', () 
   assert.equal(partial.ok,false);
   assert.ok(partial.missing.includes('privacy_verified'));
   const complete=validateIndicatorEvidence({source_verified:true,schema_verified:true,definition_verified:true,population_verified:true,period_verified:true,aggregation_verified:true,organization_mapping_verified:true,privacy_verified:true});
+  assert.equal(complete.ok,true);
+});
+
+
+test('dataset content validation requires all nine methodological checks', () => {
+  const partial=validateDatasetEvidence({source_verified:true,definition_verified:true,period_verified:true});
+  assert.equal(partial.ok,false);
+  assert.ok(partial.missing.includes('population_verified'));
+  assert.ok(partial.missing.includes('privacy_verified'));
+  const complete=validateDatasetEvidence({source_verified:true,definition_verified:true,population_verified:true,period_verified:true,unit_verified:true,completeness_verified:true,organization_mapping_verified:true,aggregation_verified:true,privacy_verified:true});
   assert.equal(complete.ok,true);
 });
