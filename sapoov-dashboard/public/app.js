@@ -20,9 +20,16 @@ async function loadAdmin(){
  roleScopes=matrix.roleScopes||[];
  sourceMappings=matrix.sourceMappings||[];
  membershipRows=matrix.memberships||[];
- const accessCounts=new Map();
- for(const x of accessScopes){if(Number(x.enabled)===1&&Number(x.scope_verified)===1)accessCounts.set(x.user_id,(accessCounts.get(x.user_id)||0)+1);}
- users=users.map(u=>({...u,application_count:accessCounts.get(u.id)||0}));
+ const accessCounts=new Map(),unitById=new Map(organizationUnits.map(unit=>[unit.id,unit]));
+ const within=(nodeId,ancestorId)=>{let current=unitById.get(nodeId),guard=0;while(current&&guard++<=organizationUnits.length){if(current.id===ancestorId)return true;current=unitById.get(current.parent_id);}return false;};
+ for(const x of accessScopes){
+  if(Number(x.enabled)!==1||Number(x.scope_verified)!==1)continue;
+  const memberships=membershipRows.filter(m=>m.user_id===x.user_id&&Number(m.enabled)===1&&Number(m.scope_verified)===1);
+  if(!memberships.some(m=>within(m.organization_unit_id,x.organization_unit_id)||within(x.organization_unit_id,m.organization_unit_id)))continue;
+  if(!accessCounts.has(x.user_id))accessCounts.set(x.user_id,new Set());
+  accessCounts.get(x.user_id).add(x.application_id);
+ }
+ users=users.map(u=>({...u,application_count:accessCounts.get(u.id)?.size||0}));
  if(!selectedApp||!adminApps.some(x=>x.id===selectedApp))selectedApp=adminApps[0]?.id||'';
  if(!selectedUser||!users.some(x=>x.id===selectedUser))selectedUser=users[0]?.id||'';
  renderAdmin();
