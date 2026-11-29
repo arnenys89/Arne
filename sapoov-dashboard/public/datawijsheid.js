@@ -13,7 +13,10 @@ async function init(){
   document.querySelectorAll('.dw-api-load').forEach(button=>button.addEventListener('click',()=>loadApiSource(button.dataset.source)));
   $('dw-refresh-sources').addEventListener('click',()=>{ $('dw-api-results').innerHTML='<p class="dw-empty">Kies een bron om de meest recente gegevens op te halen.</p>'; $('dw-api-status').textContent='Klaar';});
   $('dw-upload-submit').addEventListener('click',()=>importDataset().catch(error=>{$('dw-upload-status').textContent=error.message;}));
-  $('dw-level').addEventListener('change',loadSavedDatasets);loadSavedDatasets();
+  $('dw-level').addEventListener('change',()=>{loadSavedDatasets();loadAnalysisDatasets().catch(e=>$('dw-analysis-status').textContent=e.message);});
+  $('dw-analysis-dataset').addEventListener('change',()=>loadAnalysisRows($('dw-analysis-dataset').value).catch(e=>$('dw-analysis-status').textContent=e.message));
+  $('dw-chart-x').addEventListener('change',renderAnalysisChart);$('dw-chart-y').addEventListener('change',renderAnalysisChart);$('dw-chart-type').addEventListener('change',renderAnalysisChart);
+  loadSavedDatasets();loadAnalysisDatasets().catch(e=>$('dw-analysis-status').textContent=e.message);
  }catch(e){$('dw-message').textContent=e.message;$('dw-message').classList.add('error');}
 }
 function unwrapApiPayload(payload){
@@ -38,6 +41,48 @@ function loadApiSource(source){
   const html='<div class="dw-table-wrap"><table class="dw-data-table"><thead><tr>'+keys.map(k=>'<th>'+esc(k)+'</th>').join('')+'</tr></thead><tbody>'+rows.slice(0,50).map(row=>'<tr>'+keys.map(k=>'<td>'+esc(typeof row[k]==='object'?JSON.stringify(row[k]):row[k]??'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div><p class="dw-small muted">Toont maximaal 50 van '+rows.length+' ontvangen records. Brondata wordt niet aangepast.</p>';
   $('dw-api-results').innerHTML=html;
  }).catch(error=>{$('dw-api-status').textContent='Bron niet beschikbaar';$('dw-api-results').innerHTML='<div class="dw-api-error">'+esc(error.message)+'</div>';});
+}
+let dwChart=null,dwCurrentRows=[];
+async function loadAnalysisDatasets(){
+ const unit=$('dw-level').value;if(!unit)return;
+ const response=await fetch('/api/datawijsheid/datasets?organizationUnitId='+encodeURIComponent(unit));
+ const data=await response.json();if(!response.ok)throw new Error(data.error||'Datasets niet beschikbaar.');
+ const select=$('dw-analysis-dataset'),old=select.value;
+ select.innerHTML='<option value="">Selecteer een dataset</option>'+(data.datasets||[]).map(d=>'<option value="'+esc(d.id)+'">'+esc(d.name)+' · '+esc(d.period_label||d.domain)+'</option>').join('');
+ if((data.datasets||[]).some(d=>d.id===old))select.value=old;
+}
+async function loadAnalysisRows(datasetId){
+ if(!datasetId){dwCurrentRows=[];return;}
+ const unit=$('dw-level').value;
+ const response=await fetch('/api/datawijsheid/datasets/'+encodeURIComponent(datasetId)+'/rows?organizationUnitId='+encodeURIComponent(unit));
+ const data=await response.json();if(!response.ok)throw new Error(data.error||'Datasetgegevens niet beschikbaar.');
+ dwCurrentRows=data.rows||[];
+ const headers=[...(data.headers||[])];
+ const x=$('dw-chart-x'),y=$('dw-chart-y');
+ x.innerHTML='<option value="__organization">Organisatie</option>'+headers.map(k=>'<option value="'+esc(k)+'">'+esc(k)+'</option>').join('');
+ const numeric=headers.filter(k=>dwCurrentRows.some(row=>Number.isFinite(Number(row[k]))&&String(row[k]??'').trim()!==''));
+ y.innerHTML=numeric.map(k=>'<option value="'+esc(k)+'">'+esc(k)+'</option>').join('');
+ x.disabled=false;y.disabled=!numeric.length;
+ if(!numeric.length){$('dw-analysis-status').textContent='Geen numerieke kolommen gevonden. Kies een dataset met tel- of meetwaarden.';return;}
+ $('dw-analysis-status').textContent=dwCurrentRows.length+' gegevensrijen geladen uit de geselecteerde context en onderliggende instellingen.';
+ renderAnalysisChart();
+}
+function renderAnalysisChart(){
+ if(!window.Chart||!dwCurrentRows.length)return;
+ const xKey=$('dw-chart-x').value,yKey=$('dw-chart-y').value,type=$('dw-chart-type').value;
+ if(!xKey||!yKey)return;
+ const labels=[],totals=new Map(),scatter=[];
+ dwCurrentRows.forEach(row=>{
+  const label=String(xKey==='__organization'?(row.__organization||'Onbekend'):row[xKey]??'Onbekend');
+  const value=Number(String(row[yKey]??'').replace(',','.'));
+  if(!Number.isFinite(value))return;
+  if(type==='scatter')scatter.push({x:label,y:value});
+  else totals.set(label,(totals.get(label)||0)+value);
+ });
+ const chartData=type==='scatter'?{datasets:[{label:yKey,data:scatter,backgroundColor:'#d7ad01'}]}:{labels:[...totals.keys()],datasets:[{label:yKey,data:[...totals.values()],backgroundColor:type==='line'?'rgba(215,173,1,.18)':'#d7ad01',borderColor:'#b18e00',borderWidth:2,tension:.25,fill:type==='line'}]};
+ if(dwChart)dwChart.destroy();
+ dwChart=new Chart($('dw-analysis-chart'),{type:type==='scatter'?'scatter':type,data:chartData,options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:true}},scales:type==='scatter'?{x:{type:'category',title:{display:true,text:xKey}},y:{beginAtZero:true,title:{display:true,text:yKey}}}:{y:{beginAtZero:true,title:{display:true,text:yKey}}}}});
+ $('dw-analysis-status').textContent=type==='scatter'?scatter.length+' meetpunten.':totals.size+' categorieën; waarden opgeteld binnen de geselecteerde organisatiecontext.';
 }
 async function loadSavedDatasets(){
  const unit=$('dw-level').value;if(!unit)return;
