@@ -91,10 +91,10 @@ function resolveOrganizationScope(units, anchors, selectedUnitId, superadmin=fal
 async function resolveApplicationScope(db,userId,applicationId,selectedUnitId,superadmin=false) {
   const [unitRows,grantRows]=await Promise.all([
     db.prepare("SELECT id,parent_id,unit_type,name FROM organization_units WHERE active=1").all(),
-    db.prepare("SELECT organization_unit_id,enabled FROM user_application_access_scopes WHERE user_id=? AND application_id=?").bind(userId,applicationId).all()
+    db.prepare("SELECT organization_unit_id,enabled,scope_verified FROM user_application_access_scopes WHERE user_id=? AND application_id=?").bind(userId,applicationId).all()
   ]);
   const units=unitRows.results||[];
-  const anchors=superadmin?[]:grantRows.results.filter(row=>Number(row.enabled)===1).map(row=>row.organization_unit_id);
+  const anchors=superadmin?[]:grantRows.results.filter(row=>Number(row.enabled)===1&&Number(row.scope_verified)===1).map(row=>row.organization_unit_id);
   return resolveOrganizationScope(units,anchors,selectedUnitId,superadmin);
 }
 async function sourceIdsForScope(db, scope, sourceSystem='onderwijs') {
@@ -174,19 +174,19 @@ export default {
       const [apps,units,access,roleRows]=await Promise.all([
         env.DB.prepare("SELECT * FROM applications WHERE status!='hidden' ORDER BY sort_order,name").all(),
         env.DB.prepare("SELECT id,parent_id,unit_type,name FROM organization_units WHERE active=1 ORDER BY sort_order,name").all(),
-        env.DB.prepare("SELECT application_id,organization_unit_id,enabled FROM user_application_access_scopes WHERE user_id=?").bind(user.id).all(),
+        env.DB.prepare("SELECT application_id,organization_unit_id,enabled,scope_verified FROM user_application_access_scopes WHERE user_id=?").bind(user.id).all(),
         env.DB.prepare(`SELECT s.application_id,s.role_id,s.organization_unit_id,s.enabled,r.name AS role,r.permissions_json,a.name AS application_name,a.url
           FROM user_application_role_scopes s JOIN roles r ON r.id=s.role_id JOIN applications a ON a.id=s.application_id
           WHERE s.user_id=? AND a.status!='hidden' ORDER BY a.sort_order,a.name,r.name`).bind(user.id).all()
       ]);
-      const allAnchors=superadmin?[]:[...new Set(access.results.filter(grant=>Number(grant.enabled)===1).map(grant=>grant.organization_unit_id))];
+      const allAnchors=superadmin?[]:[...new Set(access.results.filter(grant=>Number(grant.enabled)===1&&Number(grant.scope_verified)===1).map(grant=>grant.organization_unit_id))];
       const contexts=superadmin?units.results:visibleOrganizationUnits(units.results,allAnchors);
       const requestedUnitId=url.searchParams.get('organizationUnitId')||'';
       const selectedUnit=requestedUnitId?contexts.find(unit=>unit.id===requestedUnitId):null;
       if(requestedUnitId&&!selectedUnit)return json({error:'Deze organisatiecontext valt buiten je toegewezen school-, bestuurs- of koepelbereik.'},403);
       const visibleApps=selectedUnit
         ? (superadmin?apps.results:apps.results.filter(app=>{
-            const anchors=access.results.filter(x=>x.application_id===app.id&&Number(x.enabled)===1).map(x=>x.organization_unit_id);
+            const anchors=access.results.filter(x=>x.application_id===app.id&&Number(x.enabled)===1&&Number(x.scope_verified)===1).map(x=>x.organization_unit_id);
             return resolveOrganizationScope(units.results,anchors,selectedUnit.id,false)!==null;
           }))
         : (superadmin?apps.results:[]);
@@ -216,12 +216,12 @@ export default {
       if (!app.access_audience || !identity.audiences.includes(app.access_audience)) return json({error:'De aanmeldsessie hoort niet bij deze toepassing.'},403);
       const [units,access,roleRows]=await Promise.all([
         env.DB.prepare("SELECT id,parent_id,unit_type,name FROM organization_units WHERE active=1").all(),
-        env.DB.prepare("SELECT organization_unit_id,enabled FROM user_application_access_scopes WHERE user_id=? AND application_id=?").bind(user.id,app.id).all(),
+        env.DB.prepare("SELECT organization_unit_id,enabled,scope_verified FROM user_application_access_scopes WHERE user_id=? AND application_id=?").bind(user.id,app.id).all(),
         env.DB.prepare(`SELECT s.role_id,s.organization_unit_id,s.enabled,r.name,r.description,r.permissions_json
           FROM user_application_role_scopes s JOIN roles r ON r.id=s.role_id
           WHERE s.user_id=? AND s.application_id=? ORDER BY r.name`).bind(user.id,app.id).all()
       ]);
-      const anchors=access.results.filter(x=>Number(x.enabled)===1).map(x=>x.organization_unit_id);
+      const anchors=access.results.filter(x=>Number(x.enabled)===1&&Number(x.scope_verified)===1).map(x=>x.organization_unit_id);
       const candidateUnits=superadmin?units.results:visibleOrganizationUnits(units.results,anchors);
       let unitId=url.searchParams.get('organizationUnitId')||'';
       if(!unitId&&candidateUnits.length===1)unitId=candidateUnits[0].id;
@@ -360,15 +360,15 @@ export default {
       if(!app)return new Response('Datawijsheid is nog niet geconfigureerd.',{status:503,headers:{'content-type':'text/plain; charset=utf-8'}});
       const [units,accessRows,roleRows]=await Promise.all([
         env.DB.prepare("SELECT id,parent_id,unit_type,name FROM organization_units WHERE active=1").all(),
-        env.DB.prepare("SELECT organization_unit_id,enabled FROM user_application_access_scopes WHERE user_id=? AND application_id='datawijsheid'").bind(user.id).all(),
-        env.DB.prepare("SELECT organization_unit_id,enabled FROM user_application_role_scopes WHERE user_id=? AND application_id='datawijsheid'").bind(user.id).all()
+        env.DB.prepare("SELECT organization_unit_id,enabled,scope_verified FROM user_application_access_scopes WHERE user_id=? AND application_id='datawijsheid'").bind(user.id).all(),
+        env.DB.prepare("SELECT organization_unit_id,enabled,scope_verified FROM user_application_role_scopes WHERE user_id=? AND application_id='datawijsheid'").bind(user.id).all()
       ]);
       const anchors=accessRows.results.filter(x=>Number(x.enabled)===1).map(x=>x.organization_unit_id);
       let unitId=url.searchParams.get('organizationUnitId')||'';
       const visible=superadmin?units.results:visibleOrganizationUnits(units.results,anchors);
       if(!unitId&&visible.length===1)unitId=visible[0].id;
       const scope=resolveOrganizationScope(units.results,anchors,unitId,superadmin);
-      const roleGranted=superadmin||roleRows.results.some(row=>Number(row.enabled)===1&&scope?.roots.some(root=>relatedToAnchor(units.results,root,row.organization_unit_id)));
+      const roleGranted=superadmin||roleRows.results.some(row=>Number(row.enabled)===1&&Number(row.scope_verified)===1&&scope?.roots.some(root=>relatedToAnchor(units.results,root,row.organization_unit_id)));
       if(!scope||!roleGranted)return new Response('Je hebt geen toegang tot Datawijsheid binnen deze organisatiecontext of er is geen toepasselijke rol toegewezen.',{status:403,headers:{'content-type':'text/plain; charset=utf-8'}});
       return env.ASSETS.fetch(new Request(new URL('/datawijsheid.html?organizationUnitId='+encodeURIComponent(unitId),url),{method:'GET',headers:request.headers}));
     }
@@ -378,8 +378,8 @@ export default {
       if(!app)return new Response('Beleidskompas is nog niet geconfigureerd.',{status:503,headers:{'content-type':'text/plain; charset=utf-8'}});
       const [units,accessRows,roleRows]=await Promise.all([
         env.DB.prepare("SELECT id,parent_id,unit_type,name FROM organization_units WHERE active=1").all(),
-        env.DB.prepare("SELECT organization_unit_id,enabled FROM user_application_access_scopes WHERE user_id=? AND application_id='beleidskompas'").bind(user.id).all(),
-        env.DB.prepare("SELECT organization_unit_id,enabled FROM user_application_role_scopes WHERE user_id=? AND application_id='beleidskompas'").bind(user.id).all()
+        env.DB.prepare("SELECT organization_unit_id,enabled,scope_verified FROM user_application_access_scopes WHERE user_id=? AND application_id='beleidskompas'").bind(user.id).all(),
+        env.DB.prepare("SELECT organization_unit_id,enabled,scope_verified FROM user_application_role_scopes WHERE user_id=? AND application_id='beleidskompas'").bind(user.id).all()
       ]);
       const anchors=accessRows.results.filter(x=>Number(x.enabled)===1).map(x=>x.organization_unit_id);
       let unitId=url.searchParams.get('organizationUnitId')||'';
@@ -402,8 +402,8 @@ export default {
           env.DB.prepare(`SELECT uar.user_id,uar.application_id,uar.role_id,uar.scope_json,r.name AS role_name,a.name AS application_name
             FROM user_app_roles uar JOIN roles r ON r.id=uar.role_id JOIN applications a ON a.id=uar.application_id`).all(),
           env.DB.prepare("SELECT user_id,application_id,enabled FROM user_application_access").all(),
-          env.DB.prepare("SELECT user_id,application_id,organization_unit_id,enabled FROM user_application_access_scopes").all(),
-          env.DB.prepare("SELECT user_id,application_id,role_id,organization_unit_id,enabled FROM user_application_role_scopes").all(),
+          env.DB.prepare("SELECT user_id,application_id,organization_unit_id,enabled,scope_verified FROM user_application_access_scopes").all(),
+          env.DB.prepare("SELECT user_id,application_id,role_id,organization_unit_id,enabled,scope_verified FROM user_application_role_scopes").all(),
           env.DB.prepare("SELECT organization_unit_id,source_system,source_id,source_label,active,updated_by,updated_at FROM organization_unit_source_ids ORDER BY source_system,organization_unit_id,source_id").all()
         ]);
         return json({
@@ -450,8 +450,8 @@ export default {
           env.DB.prepare("SELECT id,unit_type FROM organization_units WHERE id=? AND active=1").bind(b.organizationUnitId).first()
         ]);
         if (!target || !app || !unit) return json({error:'Gebruiker, toepassing of organisatie-eenheid niet gevonden of niet wijzigbaar.'},404);
-        await env.DB.prepare(`INSERT INTO user_application_access_scopes(user_id,application_id,organization_unit_id,enabled,updated_by)
-          VALUES(?,?,?,?,?) ON CONFLICT(user_id,application_id,organization_unit_id) DO UPDATE SET enabled=excluded.enabled,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP`)
+        await env.DB.prepare(`INSERT INTO user_application_access_scopes(user_id,application_id,organization_unit_id,enabled,updated_by,scope_verified)
+          VALUES(?,?,?,?,?,1) ON CONFLICT(user_id,application_id,organization_unit_id) DO UPDATE SET enabled=excluded.enabled,updated_by=excluded.updated_by,scope_verified=1,updated_at=CURRENT_TIMESTAMP`)
           .bind(b.userId,b.applicationId,b.organizationUnitId,b.enabled?1:0,user.email).run();
         await audit(env.DB,user,'organization.application.access.update','user_application_access_scope',b.userId,{applicationId:b.applicationId,organizationUnitId:b.organizationUnitId,enabled:b.enabled});
         return json({ok:true,enabled:b.enabled});
@@ -466,8 +466,8 @@ export default {
           env.DB.prepare("SELECT id,unit_type FROM organization_units WHERE id=? AND active=1").bind(b.organizationUnitId).first()
         ]);
         if (!target || !app || !role || role.application_id!==b.applicationId || !unit) return json({error:'Gebruiker, toepassing, rol of organisatie-eenheid niet geldig.'},404);
-        await env.DB.prepare(`INSERT INTO user_application_role_scopes(user_id,application_id,role_id,organization_unit_id,enabled,updated_by)
-          VALUES(?,?,?,?,?,?) ON CONFLICT(user_id,application_id,role_id,organization_unit_id) DO UPDATE SET enabled=excluded.enabled,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP`)
+        await env.DB.prepare(`INSERT INTO user_application_role_scopes(user_id,application_id,role_id,organization_unit_id,enabled,updated_by,scope_verified)
+          VALUES(?,?,?,?,?,?,1) ON CONFLICT(user_id,application_id,role_id,organization_unit_id) DO UPDATE SET enabled=excluded.enabled,updated_by=excluded.updated_by,scope_verified=1,updated_at=CURRENT_TIMESTAMP`)
           .bind(b.userId,b.applicationId,b.roleId,b.organizationUnitId,b.enabled?1:0,user.email).run();
         await audit(env.DB,user,'organization.application.role.update','user_application_role_scope',b.userId,{applicationId:b.applicationId,roleId:b.roleId,organizationUnitId:b.organizationUnitId,enabled:b.enabled});
         return json({ok:true,enabled:b.enabled});
