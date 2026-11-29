@@ -51,3 +51,5 @@
 .count-input{width:90px;padding:7px;border:1px solid #dcd9d0;font:inherit;font-size:12px}
 @media(max-width:850px){.manager-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.print-wrap{padding:22px 14px 35px}.print-toolbar{align-items:stretch;flex-direction:column}.print-toolbar>div:first-child{width:100%}.campus-hint{padding:0}.form-grid{grid-template-columns:1fr}.print-section-head{align-items:flex-start}.form-footer{align-items:stretch;flex-direction:column}.job-card{grid-template-columns:1fr}.job-actions{justify-content:flex-start}.manager-filters{grid-template-columns:1fr}.print-tabs{gap:5px}.print-tab{padding:8px 10px}.print-tab-panel{padding:14px}}
+
+.queue-campus-label{display:grid;grid-template-columns:minmax(0,320px);gap:5px;font-size:11px;color:#555;margin:0 0 16px}
