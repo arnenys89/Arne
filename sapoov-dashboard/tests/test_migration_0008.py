@@ -104,7 +104,9 @@ class Migration0008Tests(unittest.TestCase):
               VALUES
               ('u-richtpunt','datawijsheid','schoolbestuur-provinciebestuur-oost-vlaanderen',1,'legacy'),
               ('u-ptiz','datawijsheid','schoolbestuur-provinciebestuur-oost-vlaanderen',1,'legacy'),
-              ('u-unrelated','datawijsheid','schoolbestuur-provinciebestuur-oost-vlaanderen',1,'legacy');
+              ('u-unrelated','datawijsheid','schoolbestuur-provinciebestuur-oost-vlaanderen',1,'legacy'),
+              ('u-richtpunt','bestelplatform','schoolbestuur-provinciebestuur-oost-vlaanderen',1,'legacy'),
+              ('u-ptiz','bestelplatform','schoolbestuur-provinciebestuur-oost-vlaanderen',1,'legacy');
             INSERT INTO user_application_role_scopes
               (user_id,application_id,role_id,organization_unit_id,enabled,updated_by)
               VALUES
