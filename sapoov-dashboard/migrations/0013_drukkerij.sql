@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS print_jobs (
   pupil_count INTEGER NOT NULL DEFAULT 0 CHECK(pupil_count >= 0),
   copies INTEGER NOT NULL CHECK(copies >= 1 AND copies <= 5000),
   print_type TEXT NOT NULL CHECK(print_type IN ('toets','examen','cursus','taak','andere')),
+  other_description TEXT NOT NULL DEFAULT '',
   color_mode TEXT NOT NULL CHECK(color_mode IN ('zwartwit','kleur')),
   color_motivation TEXT NOT NULL DEFAULT '',
   no_punch INTEGER NOT NULL DEFAULT 0 CHECK(no_punch IN (0,1)),
