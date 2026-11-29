@@ -324,8 +324,8 @@ export default {
 
     if (method==='GET' && path==='/api/datawijsheid/bron') {
       const unitId=url.searchParams.get('organizationUnitId')||'';
-      const access=unitId?await env.DB.prepare("SELECT enabled FROM user_application_access_scopes WHERE user_id=? AND application_id='datawijsheid' AND organization_unit_id=?").bind(user.id,unitId).first():null;
-      if(!superadmin&&(!access||Number(access.enabled)!==1))return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
+      const scope=await resolveApplicationScope(env.DB,user.id,'datawijsheid',unitId,superadmin);
+      if(!scope)return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
       if(!env.ONDERWIJS_API_KEY)return json({error:'De Vlaamse onderwijs-API is nog niet geconfigureerd in SAPOV. Voeg ONDERWIJS_API_KEY als Worker-secret toe.'},503);
       const sources={
         instellingen:'https://onderwijs.api.vlaanderen.be/instellingsgegevens/instelling/v2/instelling',
@@ -339,26 +339,37 @@ export default {
       for(const [key,value] of url.searchParams)if(!['bron','organizationUnitId'].includes(key))upstreamUrl.searchParams.set(key,value);
       try{
         const upstream=await fetch(upstreamUrl.toString(),{headers:{'x-api-key':env.ONDERWIJS_API_KEY,'Accept':'application/json'},cf:{cacheTtl:900,cacheEverything:true}});
-        const body=await upstream.text();
-        return new Response(body,{status:upstream.status,headers:{'content-type':upstream.headers.get('content-type')||'application/json; charset=utf-8','cache-control':'private, max-age=300'}});
+        if(!upstream.ok)return new Response(await upstream.text(),{status:upstream.status,headers:{'content-type':upstream.headers.get('content-type')||'application/json; charset=utf-8','cache-control':'private, no-store'}});
+        let body=await upstream.text();
+        if(!superadmin){
+          const ids=await sourceIdsForScope(env.DB,scope,'onderwijs');
+          if(!ids.length)return json({error:'De gegevens zijn afgeschermd. Koppel eerst de officiële instellingsnummers aan de toegankelijke organisatie-eenheden.'},503);
+          let payload;try{payload=JSON.parse(body);}catch{return json({error:'De bron leverde geen valide JSON op; de gegevens zijn uit veiligheid niet vrijgegeven.'},502);}
+          const state={matched:0};
+          const filtered=filterJsonToSourceIds(payload,ids,state);
+          if(!state.matched)return json({error:'De bronstructuur bevat geen herkenbare instellingssleutel. De gegevens zijn uit veiligheid niet vrijgegeven.'},503);
+          body=JSON.stringify(filtered);
+        }
+        return new Response(body,{headers:{'content-type':'application/json; charset=utf-8','cache-control':'private, no-store'}});
       }catch{return json({error:'De verbinding met de Vlaamse onderwijs-API is mislukt.'},502);}
     }
 
     if (method==='GET' && ['/datawijsheid','/datawijsheid/','/datawijsheid.html'].includes(path)) {
       const app=await env.DB.prepare("SELECT id FROM applications WHERE id='datawijsheid' AND status='active'").first();
-      if (!app) return new Response('Datawijsheid is nog niet geconfigureerd.',{status:503,headers:{'content-type':'text/plain; charset=utf-8'}});
+      if(!app)return new Response('Datawijsheid is nog niet geconfigureerd.',{status:503,headers:{'content-type':'text/plain; charset=utf-8'}});
       const [units,accessRows,roleRows]=await Promise.all([
         env.DB.prepare("SELECT id,parent_id,unit_type,name FROM organization_units WHERE active=1").all(),
         env.DB.prepare("SELECT organization_unit_id,enabled FROM user_application_access_scopes WHERE user_id=? AND application_id='datawijsheid'").bind(user.id).all(),
         env.DB.prepare("SELECT organization_unit_id,enabled FROM user_application_role_scopes WHERE user_id=? AND application_id='datawijsheid'").bind(user.id).all()
       ]);
-      const available=accessRows.results.filter(x=>Number(x.enabled)===1).map(x=>x.organization_unit_id);
+      const anchors=accessRows.results.filter(x=>Number(x.enabled)===1).map(x=>x.organization_unit_id);
       let unitId=url.searchParams.get('organizationUnitId')||'';
-      if(!unitId&&available.length===1)unitId=available[0];
-      const selectedUnit=units.results.find(x=>x.id===unitId);
-      const grant=selectedUnit&&explicitScopeEnabled(accessRows.results,unitId)&&explicitScopeEnabled(roleRows.results,unitId);
-      if (!superadmin && !grant) return new Response('Je hebt geen expliciete toegang tot Datawijsheid binnen deze organisatiecontext.',{status:403,headers:{'content-type':'text/plain; charset=utf-8'}});
-      return env.ASSETS.fetch(new Request(new URL('/datawijsheid.html'+(unitId?'?organizationUnitId='+encodeURIComponent(unitId):''),url),{method:'GET',headers:request.headers}));
+      const visible=superadmin?units.results:visibleOrganizationUnits(units.results,anchors);
+      if(!unitId&&visible.length===1)unitId=visible[0].id;
+      const scope=resolveOrganizationScope(units.results,anchors,unitId,superadmin);
+      const roleGranted=superadmin||roleRows.results.some(row=>Number(row.enabled)===1&&scope?.roots.some(root=>relatedToAnchor(units.results,root,row.organization_unit_id)));
+      if(!scope||!roleGranted)return new Response('Je hebt geen toegang tot Datawijsheid binnen deze organisatiecontext of er is geen toepasselijke rol toegewezen.',{status:403,headers:{'content-type':'text/plain; charset=utf-8'}});
+      return env.ASSETS.fetch(new Request(new URL('/datawijsheid.html?organizationUnitId='+encodeURIComponent(unitId),url),{method:'GET',headers:request.headers}));
     }
 
     if (method==='GET' && ['/beleidskompas','/beleidskompas/','/beleidskompas.html'].includes(path)) {
