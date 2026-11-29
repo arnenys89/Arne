@@ -413,9 +413,10 @@ export default {
             ORDER BY sy.start_date DESC,ca.name,c.class_code`).bind(JSON.stringify(campuses.map(c=>c.id))).all()
         ]);
         const permissions=[...new Set((scope.roles||[]).flatMap(r=>r.permissions))];
+        const queueCampusIds=campuses.filter(c=>hasPrintPermission(scope,'print.queue',c.organization_unit_id)).map(c=>c.id);
         return json({user:{id:user.id,email:user.email,display_name:user.display_name},organizationUnit:scope.selectedUnit,
           campuses,selectedCampusId:selectedCampus?.id||null,lastCampusId:pref?.last_campus_id||null,
-          schoolYears:years.results||[],classes:classes.results||[],permissions,superadmin,
+          schoolYears:years.results||[],classes:classes.results||[],permissions,queueCampusIds,superadmin,
           countsAvailable:(classes.results||[]).some(c=>Number(c.pupil_count)>0)});
       }
 
