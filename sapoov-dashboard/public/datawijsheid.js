@@ -236,7 +236,7 @@ if($('flow-map')){dwReady.then(()=>{initFlowMap();initFlowTimeline();loadFlowDat
 if($('dw-omkadering')){dwReady.then(()=>{loadFunding();['dw-funding-im','dw-funding-search','dw-funding-school','dw-funding-type','dw-funding-program','dw-funding-unit','dw-funding-year'].forEach(id=>$(id).addEventListener(id==='dw-funding-search'?'input':'change',renderFunding));$('dw-funding-export').addEventListener('click',exportFunding);});}
 
 /* AGODI omkaderingsdashboard */
-let dwFundingRows=[],dwFundingTrend=null,dwFundingComposition=null,dwFundingFiltered=[];
+let dwFundingRows=[],dwFundingTrend=null,dwFundingComposition=null,dwFundingSchoolsChart=null,dwFundingFiltered=[];
 const fundingFields={year:'SCHOOLJAAR',type:'NUMMER_TOEPASSING',number:'NUMMER_INSTELLING',school:'NAAM_INSTELLING',kind:'NAAM_OMKADERING',kindNo:'NUMMER_OMKADERING',cluster:'NAAM_CLUSTER',unit:'CODE_EENHEID',unitName:'NAAM_EENHEID',awarded:'TOEGEKENDE_EENHEDEN',transfer:'OVERDRACHTEN',net:'NETTO_EENHEDEN',program:'SOORT_PROGRAMMA',start:'BEGINDATUM',end:'EINDDATUM'};
 function fundingNumber(value){const n=Number(String(value??'').trim().replace(',','.'));return Number.isFinite(n)?n:0;}
 function fundingParseCsv(text){
@@ -296,6 +296,11 @@ function renderFunding(){
  const kinds=fundingAggregate(rows,fundingFields.kind),top=[...kinds.entries()].sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).slice(0,12);
  if(dwFundingComposition)dwFundingComposition.destroy();
  if(window.Chart&&unit!=='all')dwFundingComposition=new Chart($('dw-funding-composition'),{type:'bar',data:{labels:top.map(x=>x[0]),datasets:[{label:'Netto-eenheden',data:top.map(x=>x[1]),backgroundColor:'#d7ad01'}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{beginAtZero:true}}}});
+ const schoolTotals=new Map();
+ rows.forEach(r=>{const name=fundingLabel(r);schoolTotals.set(name,(schoolTotals.get(name)||0)+fundingNumber(r[fundingFields.net]));});
+ const schoolEntries=[...schoolTotals.entries()].sort((a,b)=>b[1]-a[1]).slice(0,20);
+ if(dwFundingSchoolsChart)dwFundingSchoolsChart.destroy();
+ if(window.Chart&&unit!=='all')dwFundingSchoolsChart=new Chart($('dw-funding-schools'),{type:'bar',data:{labels:schoolEntries.map(x=>x[0]),datasets:[{label:unitNames[unit]||'Netto-eenheden',data:schoolEntries.map(x=>x[1]),backgroundColor:'#d7ad01'}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{beginAtZero:true}}}});
  const byCode=new Map();
  rows.forEach(r=>{const key=[r[fundingFields.kindNo],r[fundingFields.kind],r[fundingFields.unit],r[fundingFields.unitName],r[fundingFields.program]].join('|');if(!byCode.has(key))byCode.set(key,{code:r[fundingFields.kindNo],name:r[fundingFields.kind],unit:r[fundingFields.unitName]||r[fundingFields.unit],program:r[fundingFields.program],awarded:0,transfer:0,net:0});const x=byCode.get(key);x.awarded+=fundingNumber(r[fundingFields.awarded]);x.transfer+=fundingNumber(r[fundingFields.transfer]);x.net+=fundingNumber(r[fundingFields.net]);});
  const list=[...byCode.values()].sort((a,b)=>Math.abs(b.net)-Math.abs(a.net));
