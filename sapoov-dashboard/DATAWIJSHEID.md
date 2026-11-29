@@ -62,6 +62,20 @@ Voer dit pas uit nadat de wijzigingen uit de feature branch zijn nagekeken en na
 - De grafiekbouwer telt numerieke waarden op. Gebruik gemiddelden, percentages en ratio's niet als optelbare waarden; die vereisen een afzonderlijke berekening op basis van teller en noemer.
 
 
+## Importkwaliteit en validatiestatus
+
+Een CSV-import wordt niet automatisch als inhoudelijk gevalideerd beschouwd. De Worker controleert vóór opslag:
+- 1 tot 80 kolommen en maximaal 5.000 gegevensrijen;
+- niet-lege en na normalisatie unieke kolomnamen;
+- een identieke kolomstructuur voor elke rij;
+- uitsluitend scalaire celwaarden (tekst, getal, boolean of leeg);
+- maximaal 10.000 tekens per cel;
+- geen gereserveerde technische kolomnamen.
+
+Na een geslaagde structuurcontrole krijgt de dataset de status `pending`. Dat betekent dat de import technisch leesbaar is, niet dat de betekenis, populatie, bron, periode, eenheden of aggregatieregels inhoudelijk zijn goedgekeurd. De analyseomgeving toont deze waarschuwing expliciet. De status `validated` mag pas worden toegekend na inhoudelijke controle van bron, definities, volledigheid, organisatie-ID's, periode en aggregatieregels.
+
+Elke import wordt in het auditlog geregistreerd. De brondata blijft binnen de effectieve organisatiebinding en toepassingsrechten.
+
 ## Geïntegreerde beleidscockpit en analysethema's
 
 De Datawijsheid-interface bevat nu een geïntegreerde beleidscockpit met twaalf thematische ingangen: strategisch overzicht, leerlingen, onderwijsaanbod, instellingen, schoolloopbanen, personeel/omkadering, regio/mobiliteit, aanwezigheden, Vlaamse toetsen, benchmarking, gecombineerde analyses en signalen. De cockpit toont bronstatussen en vermijdt fictieve KPI-waarden zolang de onderliggende indicator niet gevalideerd is.
