@@ -90,3 +90,13 @@ html,body{height:100%;overflow:hidden}
 @media(max-width:700px){.context-picker{grid-template-columns:1fr}.rights-matrix .matrix-user-head,.rights-matrix .matrix-user{min-width:145px}}
 
 /* Rebuild production Pages runtime with the current central identity configuration. */
+
+/* Organization data-scope mapping */
+.source-mapping-panel{margin:18px 0;padding:20px}
+.source-mapping-form{display:grid;grid-template-columns:1.4fr .8fr 1fr 1.4fr auto;gap:10px;align-items:end;margin:16px 0}
+.source-mapping-form label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600}
+.source-mapping-form .primary-btn{white-space:nowrap;min-height:42px}
+.source-mapping-panel code{font-size:11px;background:#f4f2eb;padding:3px 5px;border-radius:3px}
+.source-mapping-panel td small{display:block;color:#777;font-size:10px;margin-top:3px}
+@media(max-width:1100px){.source-mapping-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.source-mapping-form{grid-template-columns:1fr}.source-mapping-panel{padding:14px}}
