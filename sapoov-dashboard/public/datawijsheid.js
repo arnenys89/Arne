@@ -14,3 +14,70 @@ async function init(){
  }catch(e){$('dw-message').textContent=e.message;$('dw-message').classList.add('error');}
 }
 init();
+/* Overzicht 1: leerlingenstromen naar een geselecteerde vestigingsplaats */
+let flowMap=null, flowLayer=null, flowRows=[], flowFeatures=[], flowSelected=null;
+const flowNorm=s=>String(s??'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+function csvRows(text){
+ const lines=text.replace(/^\\uFEFF/,'').split(/\\r?\\n/).filter(Boolean);
+ if(!lines.length)return [];
+ const parse=line=>{const out=[];let cur='',q=false;for(let i=0;i<line.length;i++){const c=line[i];if(c==='"'&&line[i+1]==='"'&&q){cur+='"';i++;}else if(c==='"')q=!q;else if(c===','&&!q){out.push(cur);cur='';}else cur+=c;}out.push(cur);return out;};
+ const headers=parse(lines[0]).map(x=>x.trim());
+ return lines.slice(1).map(line=>{const vals=parse(line);return Object.fromEntries(headers.map((h,i)=>[h,vals[i]??'']));});
+}
+function findCol(keys,needles){return keys.find(k=>needles.some(n=>flowNorm(k).includes(flowNorm(n))));}
+function flowValue(row,needles){const k=findCol(Object.keys(row),needles);return k?row[k]:'';}
+function flowCount(row){const raw=String(flowValue(row,['aantal leerlingen','aantal','leerlingenaantal','totaal'])||'').replace(',','.');const n=Number(raw);return Number.isFinite(n)?n:0;}
+function flowColor(v,max){if(!v)return '#eeeeea';const p=v/Math.max(1,max);return p>.8?'#145b39':p>.6?'#3e8b52':p>.4?'#81b76b':p>.2?'#c7dba4':'#e5edcf';}
+function initFlowMap(){
+ if(!window.L||!$('flow-map'))return;
+ flowMap=L.map('flow-map',{scrollWheelZoom:false}).setView([51.05,4.35],8);
+ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:17,attribution:'© OpenStreetMap'}).addTo(flowMap);
+ fetch('https://geo.api.vlaanderen.be/VRBG2025/ogc/features/v1/collections/Refgem/items?f=json&limit=400&crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FEPSG%2F0%2F4326')
+ .then(r=>{if(!r.ok)throw Error('Gemeentegrenzen niet beschikbaar');return r.json();})
+ .then(g=>{flowFeatures=g.features||[];if(flowFeatures.length){flowLayer=L.geoJSON(g,{style:()=>({color:'#fff',weight:1,fillColor:'#eeeeea',fillOpacity:.78})}).addTo(flowMap);flowMap.fitBounds(flowLayer.getBounds());}else throw Error('Geen gemeentelijke geometrieën ontvangen');})
+ .catch(()=>{$('flow-status').textContent='Kaartgrenzen niet geladen';});
+}
+function renderFlowMap(){
+ if(!flowLayer||!flowRows.length)return;
+ const dest=$('flow-destination').value,level=$('flow-level').value;
+ const subset=flowRows.filter(r=>{
+  const d=String(flowValue(r,['vestigingsplaats','bestemming','vestiging','instelling'])||'');
+  const lv=flowNorm(flowValue(r,['onderwijsniveau','hoofdstructuur','niveau'])||'');
+  return (!dest||flowNorm(d)===flowNorm(dest))&&(level==='all'||lv.includes(flowNorm(level)));
+ });
+ const byTown=new Map();
+ subset.forEach(r=>{const town=String(flowValue(r,['woonplaats','gemeente woonplaats','fusiegemeente woonplaats','gemeente'])||'').trim();if(!town)return;byTown.set(flowNorm(town),(byTown.get(flowNorm(town))||0)+flowCount(r));});
+ const vals=[...byTown.values()],max=Math.max(1,...vals),total=vals.reduce((a,b)=>a+b,0);
+ $('flow-total').textContent=total.toLocaleString('nl-BE');
+ flowLayer.eachLayer(layer=>{
+  const p=layer.feature.properties||{};
+  const name=p.NAAM||p.Naam||p.naam||p.Gemeente||p.gemeente||'';
+  const n=byTown.get(flowNorm(name))||0;
+  layer.setStyle({fillColor:flowColor(n,max),fillOpacity:n?0.86:0.22,color:'#fff',weight:.8});
+  layer.unbindTooltip();layer.bindTooltip(name+': '+n.toLocaleString('nl-BE')+' leerlingen');
+  layer.off('click');layer.on('click',()=>{$('flow-detail').innerHTML='<b>'+esc(name)+'</b><br>'+n.toLocaleString('nl-BE')+' leerlingen wonen in deze gemeente en gaan naar de geselecteerde vestigingsplaats.';});
+ });
+ $('flow-status').textContent=subset.length?byTown.size+' herkomstgemeenten':'Geen records voor deze selectie';
+ $('flow-detail').textContent=subset.length?'Klik op een gemeente om het aantal leerlingen uit die gemeente te bekijken.':'De dataset bevat geen rijen voor deze combinatie. Controleer de selectie of de veldkoppeling.';
+}
+async function loadFlowData(){
+ $('flow-status').textContent='Leerlingenstromen laden…';
+ try{
+  const unit=new URLSearchParams(location.search).get('organizationUnitId')||'';
+  const res=await fetch('/api/datawijsheid/leerlingenstromen?organizationUnitId='+encodeURIComponent(unit));
+  if(!res.ok)throw Error('De leerlingenstromendataset kon niet worden opgehaald ('+res.status+').');
+  const csv=await res.text();flowRows=csvRows(csv);
+  if(!flowRows.length)throw Error('De dataset bevat geen leesbare gegevens.');
+  const keys=Object.keys(flowRows[0]);
+  const destCol=findCol(keys,['vestigingsplaats','bestemming','vestiging','instelling']);
+  if(!destCol)throw Error('De kolom voor vestigingsplaats kon niet automatisch worden herkend. De bronkolommen zijn: '+keys.join(', '));
+  const dests=[...new Set(flowRows.map(r=>String(r[destCol]||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'nl'));
+  $('flow-destination').innerHTML=dests.map(x=>'<option>'+esc(x)+'</option>').join('');
+  $('flow-destination').disabled=false;
+  $('flow-destination').addEventListener('change',renderFlowMap);
+  $('flow-level').addEventListener('change',renderFlowMap);
+  $('flow-status').textContent=dests.length+' vestigingsplaatsen';
+  renderFlowMap();
+ }catch(e){$('flow-status').textContent='Bron niet beschikbaar';$('flow-detail').textContent=e.message;}
+}
+if($('flow-map')){initFlowMap();loadFlowData();}
