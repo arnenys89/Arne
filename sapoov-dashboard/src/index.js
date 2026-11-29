@@ -413,6 +413,9 @@ export default {
         let excludedUsers=Array.isArray(b?.excludedUserIds)?[...new Set(b.excludedUserIds.map(String))]:[];
         if(audience!=='personal'&&!unitId)return json({error:'Kies een organisatie-eenheid voor deze doelgroep.'},400);
         if(audience!=='personal'&&!org.units.some(x=>x.id===unitId))return json({error:'De organisatie-eenheid bestaat niet of is niet actief.'},404);
+        const audienceUnit=org.units.find(x=>x.id===unitId);
+        if(['organization','person','team'].includes(audience)&&!['koepel','schoolbestuur','school'].includes(audienceUnit?.unit_type))return json({error:'Kies een school, schoolbestuur of koepel. Een campus is geen zelfstandig doelgroepniveau.'},400);
+        if(['person','team'].includes(audience)&&audienceUnit?.unit_type!=='school')return json({error:'Personen en teams worden binnen een school geselecteerd.'},400);
         if(audience==='organization'&&teamId)return json({error:'Een organisatiebrede snelkoppeling kan geen team bevatten.'},400);
         if(audience==='team'){
           if(!teamId)return json({error:'Kies een team.'},400);
@@ -457,6 +460,9 @@ export default {
         const targetUsers=Array.isArray(b?.userIds)?[...new Set(b.userIds.map(String))]:[];
         const excludedUsers=Array.isArray(b?.excludedUserIds)?[...new Set(b.excludedUserIds.map(String))]:[];
         if(audience!=='personal'&&(!unitId||!org.units.some(x=>x.id===unitId)))return json({error:'Kies een geldige organisatie-eenheid.'},400);
+        const audienceUnit=org.units.find(x=>x.id===unitId);
+        if(['organization','person','team'].includes(audience)&&!['koepel','schoolbestuur','school'].includes(audienceUnit?.unit_type))return json({error:'Kies een school, schoolbestuur of koepel. Een campus is geen zelfstandig doelgroepniveau.'},400);
+        if(['person','team'].includes(audience)&&audienceUnit?.unit_type!=='school')return json({error:'Personen en teams worden binnen een school geselecteerd.'},400);
         if(audience==='team'&&(!teamId||!await env.DB.prepare("SELECT id FROM teams WHERE id=? AND active=1").bind(teamId).first()))return json({error:'Kies een geldig team.'},400);
         if(audience!=='team'&&teamId)return json({error:'Alleen doelgroep Team kan een team selecteren.'},400);
         if(audience==='person'&&!targetUsers.length)return json({error:'Selecteer minstens één persoon.'},400);
