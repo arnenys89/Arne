@@ -75,3 +75,6 @@ Bronregisters zijn ook beschikbaar als download vanuit de Datawijsheid-pagina:
 Zie ook [DATAWIJSHEID-ANALYSECATALOGUS.md](./DATAWIJSHEID-ANALYSECATALOGUS.md) voor de beleidsvragen, indicatorcontracten, gecombineerde analyses, aggregatieregels, datakwaliteitsstatussen en verdere implementatievolgorde.
 
 **Status:** de cockpit en navigatie zijn geïntegreerd in de feature branch. Niet alle thema's zijn al gevoed met gevalideerde brondata. Vooral leerlingendata, leerlingenkenmerken, schoolloopbanen, afwezigheden, Vlaamse toetsen, benchmarking en gecombineerde analyses vereisen nog bronvalidatie, sleutel-/campusmapping en indicatorcontracten. De feature branch is niet uitgerold.
+
+
+Het in-app historische CSV-downloadregister bevat 77 vermeldingen over meerdere schooljaren. Daarvan zijn 68 URL's expliciet als historische patroon-kandidaten gemarkeerd en nog niet afzonderlijk via HTTP en inhoudelijk gevalideerd. Ze worden dus niet als bevestigde downloads voorgesteld. De 9 overige vermeldingen komen uit het bestaande bronregister; ook daarvoor is niet voor elke link een volledige download- en schema-validatietest uitgevoerd.
