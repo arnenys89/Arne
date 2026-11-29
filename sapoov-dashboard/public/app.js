@@ -20,7 +20,7 @@ async function loadAdmin(){
  roleScopes=matrix.roleScopes||[];
  sourceMappings=matrix.sourceMappings||[];
  const accessCounts=new Map();
- for(const x of accessScopes){if(Number(x.enabled)===1)accessCounts.set(x.user_id,(accessCounts.get(x.user_id)||0)+1);}
+ for(const x of accessScopes){if(Number(x.enabled)===1&&Number(x.scope_verified)===1)accessCounts.set(x.user_id,(accessCounts.get(x.user_id)||0)+1);}
  users=users.map(u=>({...u,application_count:accessCounts.get(u.id)||0}));
  if(!selectedApp||!adminApps.some(x=>x.id===selectedApp))selectedApp=adminApps[0]?.id||'';
  if(!selectedUser||!users.some(x=>x.id===selectedUser))selectedUser=users[0]?.id||'';
