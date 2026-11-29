@@ -132,3 +132,10 @@ Deze wijzigingen zijn uitsluitend bedoeld voor de feature branch `feature/sapoov
 ## Historisch CSV-downloadregister
 
 Het in-app downloadregister bevat 77 vermeldingen: schooljaarreeksen voor AGODI-omkadering, onderwijspersoneel, mobiliteit, vroegtijdig schoolverlaten en inschrijvingen hoger onderwijs, naast de actuele voorlopige leerlingenaantallen. De kolom `linkstatus` maakt onderscheid tussen URL's die in het bestaande bronregister zijn opgenomen en historische URL-patronen die nog afzonderlijk via HTTP én inhoudelijk moeten worden gevalideerd. Op dit moment zijn 68 vermeldingen expliciet patroon-kandidaten; ze worden niet als bevestigde downloads voorgesteld. De 9 overige vermeldingen hebben een URL uit het bestaande bronregister, maar ook die zijn niet allemaal in deze wijzigingsronde met een volledige download- en schema-validatietest doorlopen.
+
+
+## Centrale indicatorenlaag — technische uitwerking
+
+Migratie 0009 voegt een organisatiegebonden indicatorregister toe. Elk contract bevat bron en bronversie, definitie, populatie, periode, meeteenheid, organisatieniveau, dimensies, aggregatieregel en privacyregel. Ratio's en gewogen gemiddelden kunnen niet zonder expliciete teller/noemer of gewicht worden geregistreerd.
+
+Indicatoren starten altijd als `in_opbouw`. De status `gevalideerd` vereist acht afzonderlijke bewijzen: bron, schema, definitie, populatie, periode, aggregatie, organisatie-ID-mapping en privacy. Alleen gebruikers met `data.manage` (of superadmin) kunnen contracten beheren of valideren. Elke wijziging en validatie wordt geaudit. De catalogus wordt binnen de actieve organisatiecontext getoond; er worden geen fictieve KPI-waarden of automatische bronclaims toegevoegd.
