@@ -14,6 +14,23 @@
 - Grafiekbouwer (staaf, lijn en spreiding) voor geïmporteerde datasets.
 - Hiërarchische aggregatie: bij een geselecteerde bovenliggende organisatie worden datasets van onderliggende organisatie-eenheden mee opgenomen. Numerieke waarden worden in de grafiek per categorie opgeteld.
 
+## Omkaderingsdashboard (AGODI)
+
+Het dashboard haalt de openbare meerjarige CSV op via:
+
+`https://opendata.dataplatform-onderwijs.vlaanderen.be/omkaderingen/omkadering_generiek.csv`
+
+De analyse gebruikt onder meer `SCHOOLJAAR`, `NUMMER_TOEPASSING`, `NUMMER_INSTELLING`, `NAAM_INSTELLING`, `NAAM_IM`, `NUMMER_OMKADERING`, `NAAM_OMKADERING`, `TOEGEKENDE_EENHEDEN`, `OVERDRACHTEN`, `NETTO_EENHEDEN`, `CODE_EENHEID`, `NAAM_EENHEID` en `SOORT_PROGRAMMA`.
+
+Het dashboard:
+- filtert gewoon en buitengewoon secundair onderwijs (toepassingen 3 en 4);
+- biedt een filter op inrichtende macht (met automatische selectie van Provincie Oost-Vlaanderen indien aanwezig);
+- laat een school, schooljaar, programma en eenheid kiezen;
+- toont de evolutie, samenstelling, vergelijking tussen scholen en detail per soort omkadering;
+- exporteert de gefilterde bronrijen naar CSV.
+
+**Eenheden worden nooit over elkaar heen opgeteld.** Uren-leraar, punten, lestijden, lesuren, uren en ambten blijven afzonderlijk. Bij interpretatie moet ook rekening worden gehouden met de programma-indeling voltijds/deeltijds en met mogelijke wijzigingen tijdens het schooljaar. Het dashboard toont bronwaarden en berekent geen eigen normatieve personeelsformatie.
+
 ## Vereiste configuratie voor de onderwijs-API's
 
 De openbare Instellingsgegevens-API's vereisen een API-sleutel. Configureer deze als Cloudflare Worker-secret; zet de sleutel nooit in frontendcode of in `wrangler.toml`.
