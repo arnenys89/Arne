@@ -110,3 +110,8 @@ De indicatorcatalogus gebruikt vaste indicatorcontracten. Een contract legt mini
 De backend weigert onvolledige contracten. Een indicator wordt bij registratie altijd als `in_opbouw` opgeslagen. Publicatie als `gevalideerd` vereist afzonderlijke bevestiging van bron, schema, definitie, populatie, periode, aggregatie, organisatie-ID-mapping en privacy. De validatieacties worden in het auditlog geregistreerd. Alleen superadmin en gebruikers met de toepassingsmachtiging `data.manage` kunnen contracten beheren of valideren.
 
 De nieuwe interface toont de indicatorcatalogus binnen de actieve organisatiecontext. De catalogus bevat nog geen automatisch aangemaakte beleids-KPI's: eerst moeten officiële datasets en hun mappings worden gecontroleerd. De indicatorenlaag is dus een gecontroleerd fundament, geen claim dat indicatorwaarden al beschikbaar zijn.
+
+
+## Inhoudelijke datasetvalidatie
+
+Naast de structurele CSV-controle is nu een afzonderlijke inhoudelijke validatiestap voorzien. Een databeheerder kan een dataset pas als gevalideerd markeren nadat negen controles expliciet zijn bevestigd: bron/herkomst, definities en kolommen, populatie, schooljaar/peildatum, eenheden/codes, volledigheid, organisatie-/campusmapping, aggregatieregels en privacy. De validatie wordt server-side gecontroleerd en geaudit. Wanneer dezelfde dataset over meerdere onderliggende organisaties is geïmporteerd, wordt de validatiestatus voor de overeenkomstige datasetgroep gelijkgetrokken. Imports blijven standaard `pending`; een geslaagde structuurcontrole alleen volstaat nooit.
