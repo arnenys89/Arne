@@ -38,3 +38,8 @@ CREATE TABLE IF NOT EXISTS user_organization_memberships (
 );
 CREATE INDEX IF NOT EXISTS idx_user_org_memberships_lookup
 ON user_organization_memberships(user_id,enabled,scope_verified,organization_unit_id);
+
+-- Default Datawijsheid roles. Read access and CSV import are separate permissions.
+INSERT OR IGNORE INTO roles(id,application_id,name,description,permissions_json) VALUES
+ ('datawijsheid-lezer','datawijsheid','Lezer','Gevalideerde indicatoren, bronnen en analyses raadplegen','["data.read"]'),
+ ('datawijsheid-beheerder','datawijsheid','Databeheerder','Datawijsheid raadplegen en gecontroleerde datasets importeren','["data.read","data.import"]');
