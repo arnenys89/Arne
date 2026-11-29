@@ -437,6 +437,10 @@ export default {
           if(!teamId)return json({error:'Kies een team.'},400);
           const team=await env.DB.prepare("SELECT id FROM teams WHERE id=? AND active=1").bind(teamId).first();
           if(!team)return json({error:'Het gekozen team bestaat niet of is niet actief.'},404);
+          const teamUsers=await env.DB.prepare("SELECT user_id FROM team_members WHERE team_id=?").bind(teamId).all();
+          let hasScopedMember=false;
+          for(const member of teamUsers.results||[]){if(await userInOrg(member.user_id,unitId,org.units)){hasScopedMember=true;break;}}
+          if(!hasScopedMember)return json({error:'Dit team heeft geen leden binnen de gekozen school.'},400);
         }
         if(audience==='person'&&!targetUsers.length)return json({error:'Selecteer minstens één persoon.'},400);
         if(audience!=='person'&&targetUsers.length)return json({error:'Persoonlijke doelgebruikers zijn alleen geldig voor doelgroep Specifieke personen.'},400);
@@ -479,7 +483,13 @@ export default {
         const audienceUnit=org.units.find(x=>x.id===unitId);
         if(['organization','person','team'].includes(audience)&&!['koepel','schoolbestuur','school'].includes(audienceUnit?.unit_type))return json({error:'Kies een school, schoolbestuur of koepel. Een campus is geen zelfstandig doelgroepniveau.'},400);
         if(['person','team'].includes(audience)&&audienceUnit?.unit_type!=='school')return json({error:'Personen en teams worden binnen een school geselecteerd.'},400);
-        if(audience==='team'&&(!teamId||!await env.DB.prepare("SELECT id FROM teams WHERE id=? AND active=1").bind(teamId).first()))return json({error:'Kies een geldig team.'},400);
+        if(audience==='team'){
+          if(!teamId||!await env.DB.prepare("SELECT id FROM teams WHERE id=? AND active=1").bind(teamId).first())return json({error:'Kies een geldig team.'},400);
+          const teamUsers=await env.DB.prepare("SELECT user_id FROM team_members WHERE team_id=?").bind(teamId).all();
+          let hasScopedMember=false;
+          for(const member of teamUsers.results||[]){if(await userInOrg(member.user_id,unitId,org.units)){hasScopedMember=true;break;}}
+          if(!hasScopedMember)return json({error:'Dit team heeft geen leden binnen de gekozen school.'},400);
+        }
         if(audience!=='team'&&teamId)return json({error:'Alleen doelgroep Team kan een team selecteren.'},400);
         if(audience==='person'&&!targetUsers.length)return json({error:'Selecteer minstens één persoon.'},400);
         if(audience!=='person'&&targetUsers.length)return json({error:'Selecteer personen alleen bij doelgroep Specifieke personen.'},400);
