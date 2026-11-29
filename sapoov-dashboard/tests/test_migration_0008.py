@@ -4,6 +4,7 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MIGRATION = ROOT / "migrations" / "0008_organization_source_mappings.sql"
+BOOTSTRAP_MIGRATION = ROOT / "migrations" / "0011_bootstrap_richtpunt_memberships.sql"
 
 
 class Migration0008Tests(unittest.TestCase):
@@ -11,7 +12,7 @@ class Migration0008Tests(unittest.TestCase):
         self.db = sqlite3.connect(":memory:")
         self.db.execute("PRAGMA foreign_keys = ON")
         self.db.executescript("""
-            CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT NOT NULL);
+            CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active');
             CREATE TABLE applications (id TEXT PRIMARY KEY, name TEXT NOT NULL);
             CREATE TABLE roles (
                 id TEXT PRIMARY KEY,
@@ -26,6 +27,7 @@ class Migration0008Tests(unittest.TestCase):
                 unit_type TEXT NOT NULL,
                 name TEXT NOT NULL
             );
+            CREATE TABLE audit_events (id TEXT PRIMARY KEY, actor_email TEXT NOT NULL, action TEXT NOT NULL, target_type TEXT NOT NULL, target_id TEXT, details_json TEXT NOT NULL DEFAULT '{}');
             CREATE TABLE user_application_access_scopes (
                 user_id TEXT NOT NULL,
                 application_id TEXT NOT NULL,
@@ -85,6 +87,59 @@ class Migration0008Tests(unittest.TestCase):
         self.assertIn("datawijsheid-lezer", roles)
         self.assertIn("datawijsheid-beheerder", roles)
         self.assertIn("data.import", roles["datawijsheid-beheerder"])
+
+
+    def test_richtpunt_domain_bootstrap_limits_existing_accounts_to_their_school(self):
+        self.db.executescript("""
+            INSERT INTO organization_units VALUES
+              ('schoolbestuur-provinciebestuur-oost-vlaanderen', NULL, 'schoolbestuur', 'Provinciebestuur Oost-Vlaanderen'),
+              ('school-richtpunt-ninove-zottegem', 'schoolbestuur-provinciebestuur-oost-vlaanderen', 'school', 'Richtpunt campus Ninove-Zottegem');
+            INSERT INTO users(id,email,status) VALUES
+              ('u-richtpunt','leerkracht@richtpuntninovezottegem.be','active'),
+              ('u-legacy','oude@ptiz.be','active');
+            INSERT INTO user_application_access_scopes
+              (user_id,application_id,organization_unit_id,enabled,updated_by)
+              VALUES
+              ('u-richtpunt','datawijsheid','schoolbestuur-provinciebestuur-oost-vlaanderen',1,'legacy'),
+              ('u-legacy','datawijsheid','schoolbestuur-provinciebestuur-oost-vlaanderen',1,'legacy');
+            INSERT INTO user_application_role_scopes
+              (user_id,application_id,role_id,organization_unit_id,enabled,updated_by)
+              VALUES
+              ('u-richtpunt','datawijsheid','datawijsheid-lezer','schoolbestuur-provinciebestuur-oost-vlaanderen',1,'legacy'),
+              ('u-legacy','datawijsheid','datawijsheid-lezer','schoolbestuur-provinciebestuur-oost-vlaanderen',1,'legacy');
+        """)
+        self.db.executescript(BOOTSTRAP_MIGRATION.read_text(encoding="utf-8"))
+
+        membership = self.db.execute(
+            "SELECT organization_unit_id, enabled, scope_verified FROM user_organization_memberships WHERE user_id='u-richtpunt'"
+        ).fetchone()
+        self.assertEqual(membership, ('school-richtpunt-ninove-zottegem', 1, 1))
+        legacy_membership = self.db.execute(
+            "SELECT COUNT(*) FROM user_organization_memberships WHERE user_id='u-legacy'"
+        ).fetchone()[0]
+        self.assertEqual(legacy_membership, 0)
+
+        school_scope = self.db.execute(
+            "SELECT organization_unit_id, scope_verified FROM user_application_access_scopes WHERE user_id='u-richtpunt'"
+        ).fetchone()
+        self.assertEqual(school_scope, ('school-richtpunt-ninove-zottegem', 1))
+        legacy_scope = self.db.execute(
+            "SELECT organization_unit_id, scope_verified FROM user_application_access_scopes WHERE user_id='u-legacy'"
+        ).fetchone()
+        self.assertEqual(legacy_scope, ('schoolbestuur-provinciebestuur-oost-vlaanderen', 0))
+
+        role_scope = self.db.execute(
+            "SELECT organization_unit_id, scope_verified FROM user_application_role_scopes WHERE user_id='u-richtpunt'"
+        ).fetchone()
+        self.assertEqual(role_scope, ('school-richtpunt-ninove-zottegem', 1))
+        legacy_role_scope = self.db.execute(
+            "SELECT organization_unit_id, scope_verified FROM user_application_role_scopes WHERE user_id='u-legacy'"
+        ).fetchone()
+        self.assertEqual(legacy_role_scope, ('schoolbestuur-provinciebestuur-oost-vlaanderen', 0))
+        audit_count = self.db.execute(
+            "SELECT COUNT(*) FROM audit_events WHERE action='organization.membership.bootstrap'"
+        ).fetchone()[0]
+        self.assertEqual(audit_count, 1)
 
 
 if __name__ == "__main__":
