@@ -149,6 +149,7 @@ export function validateIndicatorContract(input) {
   if(!name||name.length>160)errors.push('Geef een indicatornaam op van maximaal 160 tekens.');
   if(!String(value.definition||'').trim())errors.push('Een inhoudelijke definitie is verplicht.');
   if(!String(value.source_name||'').trim())errors.push('De officiële databron moet worden vermeld.');
+  if(String(value.source_url||'').trim()){try{const sourceUrl=new URL(String(value.source_url).trim());if(!['http:','https:'].includes(sourceUrl.protocol))errors.push('De bron-URL moet een HTTP- of HTTPS-adres zijn.');}catch{errors.push('De bron-URL is ongeldig.');}}
   if(!String(value.unit||'').trim())errors.push('De meeteenheid moet expliciet zijn.');
   if(!String(value.population||'').trim())errors.push('De populatie/noemer van de indicator moet beschreven zijn.');
   if(!['locatie','school','schoolbestuur','koepel','meerdere'].includes(organizationLevel))errors.push('Kies een geldig organisatieniveau.');
