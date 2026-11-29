@@ -224,3 +224,14 @@ Dit is een startpunt, geen volledig geïntegreerd dataplatform. Vooral bronvalid
 - Grote CSV-bestanden server-side cachen en waar nodig per schooljaar of partitie laden.
 - Brondata en afgeleide indicatoren versieerbaar maken.
 - Geen automatische productie-uitrol vanuit deze feature branch.
+
+
+## Aanvulling: geïntegreerde analyseomgeving
+
+De huidige Datawijsheid-interface is uitgebreid met een beleidscockpit, twaalf thematische ingangen, zes gecombineerde beleidsanalyses, bronstatussen en directe downloads van de bronregisters. De analysecatalogus in `DATAWIJSHEID-ANALYSECATALOGUS.md` is de functionele referentie voor de verdere uitwerking.
+
+De volgende onderdelen zijn in de feature branch zichtbaar geïntegreerd: thematische navigatie, gecombineerde analysevoorstellen, broncatalogusdownloads en aggregatiekeuze in de verkennende grafiekbouwer (som/gemiddelde/aantal/minimum/maximum). Dit betekent niet dat elke indicator al operationeel is. KPI's blijven leeg of tonen een status zolang de bron, schema, populatie, sleutels en berekeningswijze niet zijn gevalideerd.
+
+De volgende ontwikkelstappen blijven noodzakelijk: (1) per schooljaar alle CSV-links en schema's verifiëren; (2) bronimport en datasetversiebeheer; (3) instelling-/vestigingsplaatsmapping; (4) canonieke indicatorcontracten; (5) gevalideerde leerlingen-, kenmerken-, loopbaan- en afwezigheidsdata; (6) privacyveilige benchmarking en gecombineerde analyses; (7) automatische signalen na voldoende historische dekking.
+
+Deze uitbreiding blijft op `feature/sapoov-central-dashboard`. Er is geen productie-uitrol of PR-merge uitgevoerd.
