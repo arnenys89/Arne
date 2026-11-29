@@ -78,3 +78,10 @@ Zie ook [DATAWIJSHEID-ANALYSECATALOGUS.md](./DATAWIJSHEID-ANALYSECATALOGUS.md) v
 
 
 Het in-app historische CSV-downloadregister bevat 77 vermeldingen over meerdere schooljaren. Daarvan zijn 68 URL's expliciet als historische patroon-kandidaten gemarkeerd en nog niet afzonderlijk via HTTP en inhoudelijk gevalideerd. Ze worden dus niet als bevestigde downloads voorgesteld. De 9 overige vermeldingen komen uit het bestaande bronregister; ook daarvoor is niet voor elke link een volledige download- en schema-validatietest uitgevoerd.
+
+
+## Organisatiebinding en privacy-afscherming
+
+Datawijsheid vereist drie gelijktijdige voorwaarden: een globale organisatiebinding van de gebruiker, expliciete toegang tot de toepassing en een bevestigde Datawijsheid-rol. De gegevensscope is de doorsnede van deze drie rechten. Een gebruiker met een schoolbinding die de bestuurs- of koepelcontext selecteert, blijft beperkt tot de eigen school en vestigingsplaatsen. De datasetbibliotheek, datasetrijen en CSV-import gebruiken dezelfde server-side scope. Voor AGODI, Dataloep en de Onderwijs-API worden officiële instellingsnummers gebruikt om ruwe bronresponsen server-side te filteren. Zonder valide mapping of herkenbare bronkolom geeft SAPOV geen ongefilterde data vrij.
+
+De Datawijsheid-rollen worden in migratie 0008 aangemaakt: **Lezer** (data.read) en **Databeheerder** (data.read + data.import). Alleen de Databeheerder kan eigen CSV-datasets importeren; de backend controleert dit ook wanneer de import rechtstreeks via de API wordt aangeroepen.
