@@ -1,14 +1,15 @@
 PRAGMA foreign_keys = ON;
 
--- The existing production user directory contains 100 active accounts on the
--- Richtpunt Ninove-Zottegem domain. These users belong to that school, not to
--- the entire school board. The legacy PTIZ account is deliberately not included.
+-- The existing production user directory contains active accounts on both the
+-- current Richtpunt domain and the legacy PTIZ domain. Both domains belong to
+-- Richtpunt Ninove-Zottegem; these users are scoped to that school, not the board.
 INSERT OR IGNORE INTO user_organization_memberships
   (user_id,organization_unit_id,enabled,scope_verified,updated_by)
 SELECT id,'school-richtpunt-ninove-zottegem',1,1,'migration:richtpunt-domain-bootstrap'
 FROM users
 WHERE status='active'
-  AND lower(email) LIKE '%@richtpuntninovezottegem.be';
+  AND (lower(email) LIKE '%@richtpuntninovezottegem.be'
+       OR lower(email) LIKE '%@ptiz.be');
 
 -- Move only those users' legacy board-level grants to their actual school.
 -- This preserves their current application access while narrowing their data scope.
@@ -21,7 +22,8 @@ WHERE organization_unit_id='schoolbestuur-provinciebestuur-oost-vlaanderen'
   AND user_id IN (
     SELECT id FROM users
     WHERE status='active'
-      AND lower(email) LIKE '%@richtpuntninovezottegem.be'
+      AND (lower(email) LIKE '%@richtpuntninovezottegem.be'
+           OR lower(email) LIKE '%@ptiz.be')
   );
 
 UPDATE user_application_role_scopes
