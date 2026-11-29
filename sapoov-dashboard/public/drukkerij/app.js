@@ -53,7 +53,6 @@ async function loadApp(){
   $('request-form').onsubmit=submitJob;
   $('refresh-mine').onclick=loadMine;$('refresh-queue').onclick=loadQueue;$('refresh-manager').onclick=loadManager;
   $('filter-year').onchange=loadManager;$('filter-type').onchange=loadManager;$('filter-class').onchange=loadManager;$('filter-user').onchange=loadManager;
-  $('print-tabs').querySelectorAll?.('button');
   document.querySelectorAll('.print-tab').forEach(button=>button.onclick=()=>showTab(button.dataset.tab));
   await loadMine();
   if(has('print.queue'))await loadQueue();
@@ -119,9 +118,9 @@ async function loadQueue(){
  if(!has('print.queue'))return;
  try{const data=await api('/api/drukkerij/jobs?view=queue&campusId='+encodeURIComponent(activeCampus)+'&organizationUnitId='+encodeURIComponent(contextId));const jobs=data.jobs||[];
   const today=new Date(),todayIso=localIso(today),tomorrow=new Date(today);tomorrow.setDate(today.getDate()+1);const tomorrowIso=localIso(tomorrow);
-  const groups=[{title:'Vandaag',items:[]},{title:'Morgen',items:[]},{title:'Later',items:[]}];
-  for(const job of jobs){const date=job.desired_date||todayIso;if(date<=todayIso)groups[0].items.push(job);else if(date===tomorrowIso)groups[1].items.push(job);else groups[2].items.push(job);}
-  $('queue-list').innerHTML=groups.map(g=>'<div class="queue-day">'+g.title+' · '+g.items.length+'</div>'+(g.items.map(j=>jobCard(j,true)).join('')||'<div class="empty-state">Geen opdrachten voor '+g.title.toLowerCase()+'.</div>')).join('');
+  const byDate=new Map();for(const job of jobs){const date=job.desired_date||todayIso;const key=date<=todayIso?todayIso:date;if(!byDate.has(key))byDate.set(key,[]);byDate.get(key).push(job);}
+  const ordered=[...byDate.keys()].sort();if(!ordered.includes(todayIso))ordered.unshift(todayIso);
+  $('queue-list').innerHTML=ordered.map((date,index)=>{const items=byDate.get(date)||[];const title=date===todayIso?'Vandaag':date===tomorrowIso?'Morgen':new Date(date+'T12:00:00').toLocaleDateString('nl-BE',{weekday:'long',day:'2-digit',month:'long'});return '<div class="queue-day">'+esc(title)+' · '+items.length+'</div>'+(items.map(j=>jobCard(j,true)).join('')||'<div class="empty-state">Geen opdrachten voor '+esc(title.toLowerCase())+'.</div>');}).join('');
   wireStatus($('queue-list'));
  }catch(e){$('queue-list').innerHTML='<div class="empty-state">'+esc(e.message)+'</div>';}
 }
