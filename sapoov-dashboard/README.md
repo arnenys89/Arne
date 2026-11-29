@@ -56,3 +56,14 @@ if (!allowed) return new Response("Onvoldoende rechten", { status: 403 });
 
 ## Migratie van bestaande websites
 De centrale gebruikers- en rollenwerkruimte en API zijn voorbereid. Een website is pas werkelijk centraal gekoppeld nadat haar eigen backend de API raadpleegt en haar lokale rolcontrole vervangt door de centrale rol- en permissioncontrole. Dat moet per toepassing worden getest, met behoud van bestaande gebruikersgegevens en functionele rechten. Tot die migratie blijft de bestaande lokale rechtencontrole van die website leidend.
+
+
+## Hiërarchische organisatie- en gegevensrechten
+
+De organisatieboom is Koepel → Schoolbestuur → School → Locatie/vestigingsplaats. Een toepassingstoegang in de rechtenmatrix is een bereikanker. Gebruikers kunnen de bovenliggende niveaus en de onderliggende niveaus van hun anker openen, maar het gegevensbereik blijft beperkt tot hun eigen anker en afstammelingen. Een gebruiker met een schoolanker kan dus het bestuur en de koepel openen zonder gegevens van andere scholen te zien. Bestuursankers omvatten alle scholen onder dat bestuur; koepelankers omvatten alle besturen onder die koepel. De superadmin heeft volledig bereik.
+
+**Belangrijk bij de overgang:** migratie 0006 heeft historische scopes naar het schoolbestuursniveau gekopieerd. Omdat die oude toekenningen geen betrouwbare schoolbinding bevatten, markeert migratie 0008 deze als niet bevestigd. De superadmin moet de juiste scope en rollen expliciet opnieuw aanvinken in de rechtenmatrix. Een nieuwe toekenning wordt als bevestigd opgeslagen.
+
+Voor Datawijsheid worden ruwe brongegevens server-side gefilterd op officiële instellingsnummers. De superadmin beheert deze koppelingen in Gebruikersbeheer → Officiële instellingsnummers koppelen. Zonder gevalideerde mapping of herkenbare bronkolom wordt de aanvraag geweigerd; ongefilterde data wordt niet teruggegeven.
+
+Zie [ORGANISATIERECHTEN-EN-DATAAFSCHERMING.md](./ORGANISATIERECHTEN-EN-DATAAFSCHERMING.md) voor de volledige regels, voorbeelden en acceptatiechecklist.
