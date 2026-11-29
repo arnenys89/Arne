@@ -214,7 +214,12 @@ export default {
       const scopeForApp=app=>intersectOrganizationScopes(units.results,
         resolveOrganizationScope(units.results,memberAnchors,selectedUnit?.id||'',superadmin),
         resolveOrganizationScope(units.results,access.results.filter(row=>row.application_id===app.id&&Number(row.enabled)===1&&Number(row.scope_verified)===1).map(row=>row.organization_unit_id),selectedUnit?.id||'',superadmin));
-      const visibleApps=selectedUnit?(superadmin?apps.results:apps.results.filter(app=>scopeForApp(app)!==null)):(superadmin?apps.results:[]);
+      const visibleApps=selectedUnit?(superadmin?apps.results:apps.results.filter(app=>{
+        const scope=scopeForApp(app);
+        if(!scope)return false;
+        if(!['datawijsheid','beleidskompas'].includes(app.id))return true;
+        return roleRows.results.some(row=>row.application_id===app.id&&Number(row.enabled)===1&&Number(row.scope_verified)===1&&scope.roots.some(root=>relatedToAnchor(units.results,root,row.organization_unit_id)));
+      })):(superadmin?apps.results:[]);
       const visibleAppIds=new Set(visibleApps.map(app=>app.id));
       const assignments=selectedUnit?roleRows.results.filter(row=>{
         if(Number(row.enabled)!==1||Number(row.scope_verified)!==1||!visibleAppIds.has(row.application_id))return false;
