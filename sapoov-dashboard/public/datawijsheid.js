@@ -16,9 +16,9 @@ async function init(){
 init();
 /* Overzicht 1: leerlingenstromen naar een geselecteerde vestigingsplaats */
 let flowMap=null, flowLayer=null, flowRows=[], flowFeatures=[], flowSelected=null;
-const flowNorm=s=>String(s??'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const flowNorm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
 function csvRows(text){
- const lines=text.replace(/^\\uFEFF/,'').split(/\\r?\\n/).filter(Boolean);
+ const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(Boolean);
  if(!lines.length)return [];
  const parse=line=>{const out=[];let cur='',q=false;for(let i=0;i<line.length;i++){const c=line[i];if(c==='"'&&line[i+1]==='"'&&q){cur+='"';i++;}else if(c==='"')q=!q;else if(c===','&&!q){out.push(cur);cur='';}else cur+=c;}out.push(cur);return out;};
  const headers=parse(lines[0]).map(x=>x.trim());
