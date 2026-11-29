@@ -23,6 +23,16 @@
   <div class="matrix-toolbar"><input id="matrix-search" class="field" type="search" placeholder="Zoek op naam, e-mailadres of e-maildomein…" autocomplete="off"></div>
   <div class="matrix-scroll"><table id="rights-matrix" class="rights-matrix" aria-label="SAPOOV-rechtenmatrix"></table></div>
  </section>
+ <section class="panel membership-panel">
+  <div class="panel-heading"><div><p class="eyebrow">GEBRUIKER ↔ ORGANISATIE</p><h3>Organisatiebinding van gebruiker</h3><p class="muted">Leg vast aan welke school, welk bestuur of welke koepel de gebruiker verbonden is. Deze binding vormt de maximale gegevensgrens voor alle toepassingen.</p></div><span id="membership-count" class="count">0 bindingen</span></div>
+  <div class="membership-form">
+   <div><label>Geselecteerde gebruiker</label><strong id="membership-user-label">Selecteer een gebruiker</strong><small id="membership-user-email" class="muted"></small></div>
+   <label>Verbonden aan<select id="membership-unit" class="field"></select></label>
+   <button id="membership-add" class="primary-btn">Organisatiebinding toevoegen</button>
+  </div>
+  <div class="table-scroll"><table class="education-table"><thead><tr><th>Organisatiebinding</th><th>Niveau</th><th>Status</th><th></th></tr></thead><tbody id="membership-rows"></tbody></table></div>
+  <p class="muted">Een gebruiker kan meerdere expliciete organisatiebindingen hebben. Een schoolbinding geeft toegang tot de eigen school, de bovenliggende besturen/koepel en de eigen vestigingsplaatsen, maar nooit tot een andere school.</p>
+ </section>
  <section class="panel source-mapping-panel">
   <div class="panel-heading"><div><p class="eyebrow">DATASCOPE & BRONKOPPELING</p><h3>Officiële instellingsnummers koppelen</h3><p class="muted">Noodzakelijk om Vlaamse open data veilig te filteren op de scholen en vestigingsplaatsen die een gebruiker mag zien.</p></div><span id="source-mapping-count" class="count">0 koppelingen</span></div>
   <div class="source-mapping-form">
@@ -53,5 +63,5 @@
  </div>
 </section>
 </main><footer>Provinciaal Onderwijs Oost-Vlaanderen <span>·</span> SAPOOV</footer>
-<script src="/app.js?v=1353553"></script>
+<script src="/app.js?v=1353554"></script>
 </body></html>
