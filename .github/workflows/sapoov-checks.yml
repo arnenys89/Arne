@@ -1,0 +1,32 @@
+name: SAPOOV checks
+
+on:
+  pull_request:
+    paths:
+      - "sapoov-dashboard/**"
+      - ".github/workflows/sapoov-checks.yml"
+  push:
+    branches:
+      - "feature/sapoov-central-dashboard"
+    paths:
+      - "sapoov-dashboard/**"
+      - ".github/workflows/sapoov-checks.yml"
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sapoov-dashboard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntaxcontrole Worker en browsercode
+        run: |
+          node --check src/index.js
+          node --check public/app.js
+          node --check public/datawijsheid.js
+      - name: Rechten- en scope-tests
+        run: npm test
