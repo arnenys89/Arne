@@ -72,7 +72,7 @@ Een CSV-import wordt niet automatisch als inhoudelijk gevalideerd beschouwd. De 
 - maximaal 10.000 tekens per cel;
 - geen gereserveerde technische kolomnamen.
 
-Na een geslaagde structuurcontrole krijgt de dataset de status `pending`. Dat betekent dat de import technisch leesbaar is, niet dat de betekenis, populatie, bron, periode, eenheden of aggregatieregels inhoudelijk zijn goedgekeurd. De analyseomgeving toont deze waarschuwing expliciet. De status `validated` mag pas worden toegekend na inhoudelijke controle van bron, definities, volledigheid, organisatie-ID's, periode en aggregatieregels.
+Na een geslaagde structuurcontrole krijgt de dataset de status `pending`. Dat betekent dat de import technisch leesbaar is, niet dat de betekenis, populatie, bron, periode, eenheden of aggregatieregels inhoudelijk zijn goedgekeurd. Bij imports met een officiële instellingsnummerkolom worden de rijen bovendien via de geverifieerde bron-ID-koppelingen aan de concrete school of campus gekoppeld. Interne organisatie-ID's worden eveneens per rij gecontroleerd. De rijgegevens worden bij het uitlezen opnieuw op de effectieve organisatiecontext gefilterd. Onbekende of dubbelzinnige bron-ID's worden geweigerd; ze worden niet onder de bovenliggende school of het bestuur weggeschreven. De analyseomgeving toont deze waarschuwing expliciet. De status `validated` mag pas worden toegekend na inhoudelijke controle van bron, definities, volledigheid, organisatie-ID's, periode en aggregatieregels.
 
 Elke import wordt in het auditlog geregistreerd. De brondata blijft binnen de effectieve organisatiebinding en toepassingsrechten.
 
