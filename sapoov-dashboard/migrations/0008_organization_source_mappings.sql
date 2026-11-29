@@ -1,5 +1,10 @@
 PRAGMA foreign_keys = ON;
 
+-- Legacy scopes copied to a school-board level by migration 0006 are not trusted as
+-- verified scope anchors. An administrator must explicitly reconfirm each grant.
+ALTER TABLE user_application_access_scopes ADD COLUMN scope_verified INTEGER NOT NULL DEFAULT 0 CHECK(scope_verified IN (0,1));
+ALTER TABLE user_application_role_scopes ADD COLUMN scope_verified INTEGER NOT NULL DEFAULT 0 CHECK(scope_verified IN (0,1));
+
 -- Canonical source identifiers used to restrict upstream datasets to the
 -- organization subtree a user is entitled to inspect.
 CREATE TABLE IF NOT EXISTS organization_unit_source_ids (
