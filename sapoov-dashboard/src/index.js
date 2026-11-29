@@ -341,7 +341,6 @@ export default {
       };
       const unitOverlap=(units,a,b)=>Boolean(a&&b&&(isUnitWithin(units,a,b)||isUnitWithin(units,b,a)));
       const userInOrg=async(targetUserId,unitId,units)=>{
-        if(superadmin)return true;
         const rows=await env.DB.prepare("SELECT organization_unit_id FROM user_organization_memberships WHERE user_id=? AND enabled=1 AND scope_verified=1").bind(targetUserId).all();
         return (rows.results||[]).some(row=>unitOverlap(units,row.organization_unit_id,unitId));
       };
