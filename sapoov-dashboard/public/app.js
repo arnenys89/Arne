@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const iconSvg = icon => { const paths = {"shopping-cart":"<path d=\"M3 4h2l2.5 12h11L21 8H6\"/><circle cx=\"10\" cy=\"20\" r=\"1.5\"/><circle cx=\"18\" cy=\"20\" r=\"1.5\"/><path d=\"M9 11h9\"/>","calendar":"<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M7 3v4m10-4v4M3 10h18M7 14h3m3 0h4m-10 3h3\"/>","graduation-cap":"<path d=\"m2 9 10-5 10 5-10 5z\"/><path d=\"M6 11v5c3 3 9 3 12 0v-5m4-2v7\"/>","calendar-check":"<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M7 3v4m10-4v4M3 10h18m4 5 2 2 4-5\"/>","book-open":"<path d=\"M3 5c4-1 7 0 9 2v13c-2-2-5-3-9-2zM21 5c-4-1-7 0-9 2v13c2-2 5-3 9-2z\"/>","layout-dashboard":"<rect x=\"3\" y=\"3\" width=\"8\" height=\"8\" rx=\"1\"/><rect x=\"13\" y=\"3\" width=\"8\" height=\"5\" rx=\"1\"/><rect x=\"13\" y=\"10\" width=\"8\" height=\"11\" rx=\"1\"/><rect x=\"3\" y=\"13\" width=\"8\" height=\"8\" rx=\"1\"/>","network":"<circle cx=\"12\" cy=\"12\" r=\"3\"/><circle cx=\"4\" cy=\"4\" r=\"2\"/><circle cx=\"20\" cy=\"4\" r=\"2\"/><circle cx=\"4\" cy=\"20\" r=\"2\"/><circle cx=\"20\" cy=\"20\" r=\"2\"/><path d=\"m10 10-4-4m8 4 4-4m-8 8-4 4m8-4 4 4\"/>","clipboard-list":"<rect x=\"5\" y=\"4\" width=\"14\" height=\"17\" rx=\"2\"/><path d=\"M9 4V2h6v2M9 10h6m-6 4h6m-6 4h4\"/>","compass":"<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"m15.5 8.5-2.5 6-6 2.5 2.5-6z\"/>"}; const path = paths[icon] || '<circle cx="12" cy="12" r="8"/><path d="M12 8v8m-4-4h8"/>'; return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>'; };
-let me=null, users=[], dashboardApps=[], adminApps=[], roles=[], assignments=[], organizationUnits=[], accessScopes=[], roleScopes=[], sourceMappings=[], selectedOrganizationUnit=null, availableContexts=[], education={classes:[],campuses:[],school_years:[]}, personnel=[], students=[], selectedApp='', selectedUser='', editingRole=null;
+let me=null, users=[], dashboardApps=[], adminApps=[], roles=[], assignments=[], organizationUnits=[], accessScopes=[], roleScopes=[], sourceMappings=[], membershipRows=[], selectedOrganizationUnit=null, availableContexts=[], education={classes:[],campuses:[],school_years:[]}, personnel=[], students=[], selectedApp='', selectedUser='', editingRole=null;
 async function api(path,options={}) {
  const response=await fetch(path,{...options,headers:{'accept':'application/json','content-type':'application/json',...(options.headers||{})}});
  const data=await response.json().catch(()=>({}));
@@ -19,6 +19,7 @@ async function loadAdmin(){
  accessScopes=matrix.accessScopes||[];
  roleScopes=matrix.roleScopes||[];
  sourceMappings=matrix.sourceMappings||[];
+ membershipRows=matrix.memberships||[];
  const accessCounts=new Map();
  for(const x of accessScopes){if(Number(x.enabled)===1&&Number(x.scope_verified)===1)accessCounts.set(x.user_id,(accessCounts.get(x.user_id)||0)+1);}
  users=users.map(u=>({...u,application_count:accessCounts.get(u.id)||0}));
@@ -46,6 +47,7 @@ function renderAdmin(){
  $('assign-button').disabled=!user||!appRoles.some(r=>!userRoles.some(x=>x.role_id===r.id));
  $('role-editor').classList.toggle('hidden',!editingRole);
  if(editingRole){$('role-name').value=editingRole.id?editingRole.name:'';$('role-description').value=editingRole.id?editingRole.description:'';$('role-permissions').value=editingRole.id?(editingRole.permissions||[]).join(', '):'';$('role-editor-title').textContent=editingRole.id?'Rol aanpassen':'Nieuwe rol';}
+ renderMemberships();
 }
 function renderRightsMatrix(){
  const term=$('matrix-search').value.trim().toLowerCase();
@@ -93,6 +95,27 @@ function renderRightsMatrix(){
  $('rights-matrix').innerHTML=header+'<tbody>'+body+'</tbody>';
 }
 
+
+
+function renderMemberships(){
+ const select=$('membership-unit');if(!select)return;
+ const user=users.find(item=>item.id===selectedUser);
+ $('membership-user-label').textContent=user?(user.display_name||user.email):'Selecteer een gebruiker';
+ $('membership-user-email').textContent=user?.email||'';
+ const previous=select.value,typeLabel={koepel:'Koepel',schoolbestuur:'Schoolbestuur',school:'School',locatie:'Campus/vestiging'};
+ select.innerHTML='<option value="">Selecteer organisatie-eenheid…</option>'+organizationUnits.map(unit=>{
+  let depth=0,p=unit;while(p?.parent_id&&depth<5){p=organizationUnits.find(x=>x.id===p.parent_id);depth++;}
+  return '<option value="'+esc(unit.id)+'">'+('　'.repeat(depth))+esc(unit.name)+' · '+esc(typeLabel[unit.unit_type]||unit.unit_type)+'</option>';
+ }).join('');
+ if(previous&&organizationUnits.some(x=>x.id===previous))select.value=previous;
+ const rows=membershipRows.filter(row=>row.user_id===selectedUser);
+ $('membership-count').textContent=rows.length+' binding(en)';
+ $('membership-rows').innerHTML=rows.map(row=>{
+  const unit=organizationUnits.find(x=>x.id===row.organization_unit_id);
+  return '<tr><td><b>'+esc(unit?.name||row.organization_unit_id)+'</b></td><td>'+esc(typeLabel[unit?.unit_type]||unit?.unit_type||'Onbekend')+'</td><td>'+(Number(row.enabled)===1&&Number(row.scope_verified)===1?'Actief':'Niet actief / niet bevestigd')+'</td><td><button class="small-btn danger" data-membership-delete data-unit="'+esc(row.organization_unit_id)+'">Verwijderen</button></td></tr>';
+ }).join('')||'<tr><td colspan="4" class="empty-row">Deze gebruiker heeft nog geen organisatiebinding.</td></tr>';
+ $('membership-add').disabled=!user;
+}
 
 function renderSourceMappings(){
  const select=$('source-map-unit');
@@ -191,6 +214,23 @@ $('rights-matrix').addEventListener('change',async e=>{
 });
 
 
+
+$('membership-add').addEventListener('click',async()=>{
+ try{
+  if(!selectedUser)throw new Error('Selecteer eerst een gebruiker.');
+  const organizationUnitId=$('membership-unit').value;if(!organizationUnitId)throw new Error('Selecteer een organisatie-eenheid.');
+  await api('/api/admin/organization-memberships',{method:'POST',body:JSON.stringify({userId:selectedUser,organizationUnitId,enabled:true})});
+  await loadAdmin();notice('Organisatiebinding bevestigd. De gebruiker blijft binnen dit maximale gegevensbereik.');
+ }catch(error){notice(error.message,true);}
+});
+$('membership-rows').addEventListener('click',async event=>{
+ const button=event.target.closest('[data-membership-delete]');if(!button)return;
+ if(!confirm('Deze organisatiebinding verwijderen? De gebruiker verliest hiermee het bijbehorende gegevensbereik.'))return;
+ try{
+  const query=new URLSearchParams({userId:selectedUser,organizationUnitId:button.dataset.unit});
+  await api('/api/admin/organization-memberships?'+query.toString(),{method:'DELETE'});await loadAdmin();notice('Organisatiebinding verwijderd.');
+ }catch(error){notice(error.message,true);}
+});
 $('source-map-save').addEventListener('click',async()=>{
  try{
   const payload={organizationUnitId:$('source-map-unit').value,sourceSystem:$('source-map-system').value,sourceId:$('source-map-id').value.trim(),sourceLabel:$('source-map-label').value.trim()};
