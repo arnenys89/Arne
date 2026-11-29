@@ -60,3 +60,18 @@ Voer dit pas uit nadat de wijzigingen uit de feature branch zijn nagekeken en na
 - De generieke API-verkenner toont de ruwe bronrespons. De API-respons is nog niet automatisch gekoppeld aan alle interne organisatie-ID's; daarvoor moeten de API-filtervelden en identifiers per endpoint worden gemapt.
 - De CSV-import valideert de bestandsstructuur, niet de inhoudelijke betekenis of volledigheid van elke kolom. Controleer definities en peildata vóór beleidsvergelijkingen.
 - De grafiekbouwer telt numerieke waarden op. Gebruik gemiddelden, percentages en ratio's niet als optelbare waarden; die vereisen een afzonderlijke berekening op basis van teller en noemer.
+
+
+## Geïntegreerde beleidscockpit en analysethema's
+
+De Datawijsheid-interface bevat nu een geïntegreerde beleidscockpit met twaalf thematische ingangen: strategisch overzicht, leerlingen, onderwijsaanbod, instellingen, schoolloopbanen, personeel/omkadering, regio/mobiliteit, aanwezigheden, Vlaamse toetsen, benchmarking, gecombineerde analyses en signalen. De cockpit toont bronstatussen en vermijdt fictieve KPI-waarden zolang de onderliggende indicator niet gevalideerd is.
+
+De bestaande analyseomgeving blijft behouden: leerlingenstromenkaart, AGODI-omkaderingsdashboard, Vlaamse API-verkenner, eigen CSV-import, datasetbibliotheek en grafiekbouwer. De grafiekbouwer ondersteunt nu som, gemiddelde, aantal waarden, minimum en maximum. De interface waarschuwt dat gemiddelden ongewogen zijn en dat sommen alleen geschikt zijn voor additieve waarden. Voor officiële percentages en ratio's blijft een gevalideerde teller/noemer-berekening vereist.
+
+Bronregisters zijn ook beschikbaar als download vanuit de Datawijsheid-pagina:
+- `/datawijsheid-bronnen.csv` — 27 geregistreerde bronnen met schooljaar, omschrijving, CSV-URL indien bekend en bronpagina.
+- `/datawijsheid-csv-downloads.csv` — overzicht van concrete CSV-downloads.
+
+Zie ook [DATAWIJSHEID-ANALYSECATALOGUS.md](./DATAWIJSHEID-ANALYSECATALOGUS.md) voor de beleidsvragen, indicatorcontracten, gecombineerde analyses, aggregatieregels, datakwaliteitsstatussen en verdere implementatievolgorde.
+
+**Status:** de cockpit en navigatie zijn geïntegreerd in de feature branch. Niet alle thema's zijn al gevoed met gevalideerde brondata. Vooral leerlingendata, leerlingenkenmerken, schoolloopbanen, afwezigheden, Vlaamse toetsen, benchmarking en gecombineerde analyses vereisen nog bronvalidatie, sleutel-/campusmapping en indicatorcontracten. De feature branch is niet uitgerold.
