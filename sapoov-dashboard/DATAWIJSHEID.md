@@ -101,3 +101,12 @@ Datawijsheid vereist drie gelijktijdige voorwaarden: een globale organisatiebind
 De Datawijsheid-rollen worden in migratie 0008 aangemaakt: **Lezer** (data.read) en **Databeheerder** (data.read + data.import). Alleen de Databeheerder kan eigen CSV-datasets importeren; de backend controleert dit ook wanneer de import rechtstreeks via de API wordt aangeroepen.
 
 Imports worden eveneens server-side begrensd. Een CSV met interne organisatie-ID's of officiële instellingsnummers wordt tegen het toegestane gegevensbereik gecontroleerd. Voor imports op bestuurs- en koepelniveau is een herkenbare officiële instellingsnummerkolom verplicht. De gebruiker kan geen dataset op een hoger organisatieniveau opslaan dan de eigen effectieve scope toestaat. Lezers kunnen de importinterface niet gebruiken en de backend weigert imports zonder de rechtensleutel `data.import`.
+
+
+## Centrale indicatorenlaag (migratie 0009)
+
+De indicatorcatalogus gebruikt vaste indicatorcontracten. Een contract legt minimaal vast: unieke code en naam, inhoudelijke definitie, officiële bron en bronversie, meeteenheid, populatie, schooljaar-/peildatumdefinitie, organisatieniveau, dimensies, aggregatieregel en privacy-/onderdrukkingsregel. Ratio's vereisen expliciete teller- en noemervelden; gewogen gemiddelden vereisen een waarde- en wegingsveld.
+
+De backend weigert onvolledige contracten. Een indicator wordt bij registratie altijd als `in_opbouw` opgeslagen. Publicatie als `gevalideerd` vereist afzonderlijke bevestiging van bron, schema, definitie, populatie, periode, aggregatie, organisatie-ID-mapping en privacy. De validatieacties worden in het auditlog geregistreerd. Alleen superadmin en gebruikers met de toepassingsmachtiging `data.manage` kunnen contracten beheren of valideren.
+
+De nieuwe interface toont de indicatorcatalogus binnen de actieve organisatiecontext. De catalogus bevat nog geen automatisch aangemaakte beleids-KPI's: eerst moeten officiële datasets en hun mappings worden gecontroleerd. De indicatorenlaag is dus een gecontroleerd fundament, geen claim dat indicatorwaarden al beschikbaar zijn.
