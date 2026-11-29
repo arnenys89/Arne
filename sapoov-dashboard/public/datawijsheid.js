@@ -7,7 +7,7 @@ async function init(){
   const dataRoles=(data.assignments||[]).filter(row=>row.application_id==='datawijsheid');
   const canImport=Boolean(data.superadmin||dataRoles.some(role=>(role.permissions||[]).includes('*')||(role.permissions||[]).includes('data.import')));
   const uploadGrid=document.querySelector('.dw-upload-grid');
-  if(uploadGrid)uploadGrid.hidden=!canImport;
+  if(uploadGrid){uploadGrid.hidden=!canImport;uploadGrid.style.display=canImport?'':'none';}
   const uploadHeading=document.querySelector('.dw-upload-panel .panel-heading h3');
   if(uploadHeading)uploadHeading.textContent=canImport?'Dataset toevoegen':'Eigen datasets';
   const uploadIntro=document.querySelector('.dw-upload-panel .panel-heading .muted');
