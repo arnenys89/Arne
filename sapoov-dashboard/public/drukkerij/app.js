@@ -32,7 +32,7 @@ async function start(){
 }
 async function loadApp(){
  try{
-  initData=await api('/api/drukkerij/init?organizationUnitId='+encodeURIComponent(contextId));
+  initData=await api('/api/drukkerij/init?organizationUnitId='+encodeURIComponent(contextId));managerUsers=[];
   campuses=initData.campuses||[];classes=initData.classes||[];permissions=initData.permissions||[];
   if(!campuses.length){$('message').textContent='Er is geen drukkerij gekoppeld aan deze organisatiecontext.';return;}
   activeCampus=initData.selectedCampusId||campuses[0].id;
@@ -104,7 +104,7 @@ async function submitJob(event){
  catch(error){notice(error.message,true);}finally{button.disabled=false;button.textContent='Drukwerk indienen';}
 }
 function jobCard(job,actions=false){
- const details=[job.campus_name,job.school_year_label,job.print_type==='andere'&&job.other_description?job.other_description:types[job.print_type],job.copies+' exemplaren',job.color_mode==='kleur'?'Kleur':'Zwart-wit',job.no_punch?'Niet perforeren':'',job.teacher_copies?'Leraarenexemplaren: '+job.teacher_copies_count:'', 'Gewenst: '+dateText(job.desired_date)].filter(Boolean);
+ const details=[job.campus_name,job.school_year_label,job.print_type==='andere'&&job.other_description?job.other_description:types[job.print_type],job.copies+' exemplaren',job.color_mode==='kleur'?'Kleur':'Zwart-wit',job.color_mode==='kleur'&&job.color_motivation?'Motivatie: '+job.color_motivation:'',job.no_punch?'Niet perforeren':'',job.teacher_copies?'Leraarenexemplaren: '+job.teacher_copies_count:'', 'Gewenst: '+dateText(job.desired_date)].filter(Boolean);
  const file='<a class="job-file" href="'+esc(apiUrl('/api/drukkerij/files/'+encodeURIComponent(job.id)))+'" target="_blank" rel="noopener">PDF openen · '+esc(job.original_filename)+'</a>';
  let controls='';
  if(actions&&job.status!=='printed')controls=(job.status==='submitted'?'<button class="secondary-btn" data-status="'+esc(job.id)+'" data-next="in_progress">In behandeling nemen</button>':'')+'<button class="primary-btn" data-status="'+esc(job.id)+'" data-next="printed">Markeer als gedrukt</button>';
