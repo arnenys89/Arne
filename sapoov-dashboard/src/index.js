@@ -393,36 +393,44 @@ export default {
     if (method==='GET' && ['/datawijsheid','/datawijsheid/','/datawijsheid.html'].includes(path)) {
       const app=await env.DB.prepare("SELECT id FROM applications WHERE id='datawijsheid' AND status='active'").first();
       if(!app)return new Response('Datawijsheid is nog niet geconfigureerd.',{status:503,headers:{'content-type':'text/plain; charset=utf-8'}});
-      const [units,accessRows,roleRows]=await Promise.all([
+      const [units,membershipRows,accessRows]=await Promise.all([
         env.DB.prepare("SELECT id,parent_id,unit_type,name FROM organization_units WHERE active=1").all(),
-        env.DB.prepare("SELECT organization_unit_id,enabled,scope_verified FROM user_application_access_scopes WHERE user_id=? AND application_id='datawijsheid'").bind(user.id).all(),
-        env.DB.prepare("SELECT organization_unit_id,enabled,scope_verified FROM user_application_role_scopes WHERE user_id=? AND application_id='datawijsheid'").bind(user.id).all()
+        env.DB.prepare("SELECT organization_unit_id,enabled,scope_verified FROM user_organization_memberships WHERE user_id=?").bind(user.id).all(),
+        env.DB.prepare("SELECT organization_unit_id,enabled,scope_verified FROM user_application_access_scopes WHERE user_id=? AND application_id='datawijsheid'").bind(user.id).all()
       ]);
-      const anchors=accessRows.results.filter(x=>Number(x.enabled)===1&&Number(x.scope_verified)===1).map(x=>x.organization_unit_id);
+      const memberAnchors=membershipRows.results.filter(row=>Number(row.enabled)===1&&Number(row.scope_verified)===1).map(row=>row.organization_unit_id);
+      const appAnchors=accessRows.results.filter(row=>Number(row.enabled)===1&&Number(row.scope_verified)===1).map(row=>row.organization_unit_id);
+      const visible=superadmin?units.results:visibleOrganizationUnits(units.results,memberAnchors);
+      const candidates=visible.filter(unit=>intersectOrganizationScopes(units.results,
+        resolveOrganizationScope(units.results,memberAnchors,unit.id,superadmin),
+        resolveOrganizationScope(units.results,appAnchors,unit.id,superadmin))!==null);
       let unitId=url.searchParams.get('organizationUnitId')||'';
-      const visible=superadmin?units.results:visibleOrganizationUnits(units.results,anchors);
-      if(!unitId&&visible.length===1)unitId=visible[0].id;
-      const scope=resolveOrganizationScope(units.results,anchors,unitId,superadmin);
-      const roleGranted=superadmin||roleRows.results.some(row=>Number(row.enabled)===1&&Number(row.scope_verified)===1&&scope?.roots.some(root=>relatedToAnchor(units.results,root,row.organization_unit_id)));
-      if(!scope||!roleGranted)return new Response('Je hebt geen toegang tot Datawijsheid binnen deze organisatiecontext of er is geen toepasselijke rol toegewezen.',{status:403,headers:{'content-type':'text/plain; charset=utf-8'}});
+      if(!unitId&&candidates.length===1)unitId=candidates[0].id;
+      if(!unitId)return new Response('Kies eerst een geldige organisatiecontext via het SAPOV-dashboard.',{status:409,headers:{'content-type':'text/plain; charset=utf-8'}});
+      const scope=await resolveApplicationScope(env.DB,user.id,'datawijsheid',unitId,superadmin);
+      if(!scope)return new Response('Je hebt geen geldige organisatiebinding, toepassingstoegang of rol voor Datawijsheid binnen deze context.',{status:403,headers:{'content-type':'text/plain; charset=utf-8'}});
       return env.ASSETS.fetch(new Request(new URL('/datawijsheid.html?organizationUnitId='+encodeURIComponent(unitId),url),{method:'GET',headers:request.headers}));
     }
 
     if (method==='GET' && ['/beleidskompas','/beleidskompas/','/beleidskompas.html'].includes(path)) {
       const app=await env.DB.prepare("SELECT id FROM applications WHERE id='beleidskompas' AND status='active'").first();
       if(!app)return new Response('Beleidskompas is nog niet geconfigureerd.',{status:503,headers:{'content-type':'text/plain; charset=utf-8'}});
-      const [units,accessRows,roleRows]=await Promise.all([
+      const [units,membershipRows,accessRows]=await Promise.all([
         env.DB.prepare("SELECT id,parent_id,unit_type,name FROM organization_units WHERE active=1").all(),
-        env.DB.prepare("SELECT organization_unit_id,enabled,scope_verified FROM user_application_access_scopes WHERE user_id=? AND application_id='beleidskompas'").bind(user.id).all(),
-        env.DB.prepare("SELECT organization_unit_id,enabled,scope_verified FROM user_application_role_scopes WHERE user_id=? AND application_id='beleidskompas'").bind(user.id).all()
+        env.DB.prepare("SELECT organization_unit_id,enabled,scope_verified FROM user_organization_memberships WHERE user_id=?").bind(user.id).all(),
+        env.DB.prepare("SELECT organization_unit_id,enabled,scope_verified FROM user_application_access_scopes WHERE user_id=? AND application_id='beleidskompas'").bind(user.id).all()
       ]);
-      const anchors=accessRows.results.filter(x=>Number(x.enabled)===1).map(x=>x.organization_unit_id);
+      const memberAnchors=membershipRows.results.filter(row=>Number(row.enabled)===1&&Number(row.scope_verified)===1).map(row=>row.organization_unit_id);
+      const appAnchors=accessRows.results.filter(row=>Number(row.enabled)===1&&Number(row.scope_verified)===1).map(row=>row.organization_unit_id);
+      const visible=superadmin?units.results:visibleOrganizationUnits(units.results,memberAnchors);
+      const candidates=visible.filter(unit=>intersectOrganizationScopes(units.results,
+        resolveOrganizationScope(units.results,memberAnchors,unit.id,superadmin),
+        resolveOrganizationScope(units.results,appAnchors,unit.id,superadmin))!==null);
       let unitId=url.searchParams.get('organizationUnitId')||'';
-      const visible=superadmin?units.results:visibleOrganizationUnits(units.results,anchors);
-      if(!unitId&&visible.length===1)unitId=visible[0].id;
-      const scope=resolveOrganizationScope(units.results,anchors,unitId,superadmin);
-      const roleGranted=superadmin||roleRows.results.some(row=>Number(row.enabled)===1&&scope?.roots.some(root=>relatedToAnchor(units.results,root,row.organization_unit_id)));
-      if(!scope||!roleGranted)return new Response('Je hebt geen toegang tot Beleidskompas binnen deze organisatiecontext of er is geen toepasselijke rol toegewezen.',{status:403,headers:{'content-type':'text/plain; charset=utf-8'}});
+      if(!unitId&&candidates.length===1)unitId=candidates[0].id;
+      if(!unitId)return new Response('Kies eerst een geldige organisatiecontext via het SAPOV-dashboard.',{status:409,headers:{'content-type':'text/plain; charset=utf-8'}});
+      const scope=await resolveApplicationScope(env.DB,user.id,'beleidskompas',unitId,superadmin);
+      if(!scope)return new Response('Je hebt geen geldige organisatiebinding, toepassingstoegang of rol voor Beleidskompas binnen deze context.',{status:403,headers:{'content-type':'text/plain; charset=utf-8'}});
       return env.ASSETS.fetch(new Request(new URL('/beleidskompas.html?organizationUnitId='+encodeURIComponent(unitId),url),{method:'GET',headers:request.headers}));
     }
 
