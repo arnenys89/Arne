@@ -190,36 +190,31 @@ export default {
     const method = request.method, path = url.pathname;
 
     if (method==='GET' && path==='/api/me') {
-      const [apps,units,access,roleRows]=await Promise.all([
+      const [apps,units,memberships,access,roleRows]=await Promise.all([
         env.DB.prepare("SELECT * FROM applications WHERE status!='hidden' ORDER BY sort_order,name").all(),
         env.DB.prepare("SELECT id,parent_id,unit_type,name FROM organization_units WHERE active=1 ORDER BY sort_order,name").all(),
+        env.DB.prepare("SELECT organization_unit_id,enabled,scope_verified FROM user_organization_memberships WHERE user_id=?").bind(user.id).all(),
         env.DB.prepare("SELECT application_id,organization_unit_id,enabled,scope_verified FROM user_application_access_scopes WHERE user_id=?").bind(user.id).all(),
         env.DB.prepare(`SELECT s.application_id,s.role_id,s.organization_unit_id,s.enabled,s.scope_verified,r.name AS role,r.permissions_json,a.name AS application_name,a.url
           FROM user_application_role_scopes s JOIN roles r ON r.id=s.role_id JOIN applications a ON a.id=s.application_id
           WHERE s.user_id=? AND a.status!='hidden' ORDER BY a.sort_order,a.name,r.name`).bind(user.id).all()
       ]);
-      const allAnchors=superadmin?[]:[...new Set(access.results.filter(grant=>Number(grant.enabled)===1&&Number(grant.scope_verified)===1).map(grant=>grant.organization_unit_id))];
-      const contexts=superadmin?units.results:visibleOrganizationUnits(units.results,allAnchors);
+      const memberAnchors=superadmin?[]:[...new Set(memberships.results.filter(row=>Number(row.enabled)===1&&Number(row.scope_verified)===1).map(row=>row.organization_unit_id))];
+      const contexts=superadmin?units.results:visibleOrganizationUnits(units.results,memberAnchors);
       const requestedUnitId=url.searchParams.get('organizationUnitId')||'';
       const selectedUnit=requestedUnitId?contexts.find(unit=>unit.id===requestedUnitId):null;
-      if(requestedUnitId&&!selectedUnit)return json({error:'Deze organisatiecontext valt buiten je toegewezen school-, bestuurs- of koepelbereik.'},403);
-      const visibleApps=selectedUnit
-        ? (superadmin?apps.results:apps.results.filter(app=>{
-            const anchors=access.results.filter(x=>x.application_id===app.id&&Number(x.enabled)===1&&Number(x.scope_verified)===1).map(x=>x.organization_unit_id);
-            return resolveOrganizationScope(units.results,anchors,selectedUnit.id,false)!==null;
-          }))
-        : (superadmin?apps.results:[]);
+      if(requestedUnitId&&!selectedUnit)return json({error:'Deze organisatiecontext valt buiten je persoonlijke school-, bestuurs- of koepelbinding.'},403);
+      const scopeForApp=app=>intersectOrganizationScopes(units.results,
+        resolveOrganizationScope(units.results,memberAnchors,selectedUnit?.id||'',superadmin),
+        resolveOrganizationScope(units.results,access.results.filter(row=>row.application_id===app.id&&Number(row.enabled)===1&&Number(row.scope_verified)===1).map(row=>row.organization_unit_id),selectedUnit?.id||'',superadmin));
+      const visibleApps=selectedUnit?(superadmin?apps.results:apps.results.filter(app=>scopeForApp(app)!==null)):(superadmin?apps.results:[]);
       const visibleAppIds=new Set(visibleApps.map(app=>app.id));
       const assignments=selectedUnit?roleRows.results.filter(row=>{
         if(Number(row.enabled)!==1||Number(row.scope_verified)!==1||!visibleAppIds.has(row.application_id))return false;
-        const anchors=access.results.filter(x=>x.application_id===row.application_id&&Number(x.enabled)===1&&Number(x.scope_verified)===1).map(x=>x.organization_unit_id);
-        const scope=resolveOrganizationScope(units.results,anchors,selectedUnit.id,superadmin);
+        const scope=scopeForApp({id:row.application_id});
         return Boolean(scope&&scope.roots.some(root=>relatedToAnchor(units.results,root,row.organization_unit_id)));
       }).map(row=>({...row,permissions:JSON.parse(row.permissions_json||'[]')})):[];
-      const dataScope=selectedUnit?Object.fromEntries(visibleApps.map(app=>{
-        const anchors=access.results.filter(x=>x.application_id===app.id&&Number(x.enabled)===1&&Number(x.scope_verified)===1).map(x=>x.organization_unit_id);
-        return [app.id,resolveOrganizationScope(units.results,anchors,selectedUnit.id,superadmin)?.roots||[]];
-      })):{};
+      const dataScope=selectedUnit?Object.fromEntries(visibleApps.map(app=>[app.id,scopeForApp(app)?.roots||[]])):{};
       return json({
         user:{id:user.id,email:user.email,display_name:user.display_name},superadmin,
         contexts:contexts.map(({id,parent_id,unit_type,name})=>({id,parent_id,unit_type,name})),
