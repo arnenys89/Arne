@@ -89,13 +89,17 @@ function resolveOrganizationScope(units, anchors, selectedUnitId, superadmin=fal
   return {selectedUnit:selected,roots,unitIds};
 }
 async function resolveApplicationScope(db,userId,applicationId,selectedUnitId,superadmin=false) {
-  const [unitRows,grantRows]=await Promise.all([
+  const [unitRows,grantRows,roleRows]=await Promise.all([
     db.prepare("SELECT id,parent_id,unit_type,name FROM organization_units WHERE active=1").all(),
-    db.prepare("SELECT organization_unit_id,enabled,scope_verified FROM user_application_access_scopes WHERE user_id=? AND application_id=?").bind(userId,applicationId).all()
+    db.prepare("SELECT organization_unit_id,enabled,scope_verified FROM user_application_access_scopes WHERE user_id=? AND application_id=?").bind(userId,applicationId).all(),
+    db.prepare("SELECT organization_unit_id,enabled,scope_verified FROM user_application_role_scopes WHERE user_id=? AND application_id=?").bind(userId,applicationId).all()
   ]);
   const units=unitRows.results||[];
   const anchors=superadmin?[]:grantRows.results.filter(row=>Number(row.enabled)===1&&Number(row.scope_verified)===1).map(row=>row.organization_unit_id);
-  return resolveOrganizationScope(units,anchors,selectedUnitId,superadmin);
+  const scope=resolveOrganizationScope(units,anchors,selectedUnitId,superadmin);
+  if(!scope)return null;
+  const hasRole=superadmin||roleRows.results.some(row=>Number(row.enabled)===1&&Number(row.scope_verified)===1&&scope.roots.some(root=>relatedToAnchor(units,root,row.organization_unit_id)));
+  return hasRole?scope:null;
 }
 async function sourceIdsForScope(db, scope, sourceSystem='onderwijs') {
   if(!scope?.unitIds?.length)return [];
