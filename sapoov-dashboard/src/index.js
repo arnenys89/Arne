@@ -147,15 +147,15 @@ export function validateImportedDataset(rows) {
   if(!rows[0]||typeof rows[0]!=='object'||Array.isArray(rows[0])) return {ok:false,headers:[],rowCount:rows.length,errors:['De eerste gegevensrij heeft geen geldige kolomstructuur.']};
   const headers=Object.keys(rows[0]);
   if(!headers.length||headers.length>80) errors.push('Een dataset moet 1 tot 80 kolommen bevatten.');
-  const normalized=headers.map(value=>String(value??'').trim().toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-z0-9]/g,''));
+  const normalized=headers.map(value=>String(value??'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,''));
   if(headers.some(value=>!String(value??'').trim())) errors.push('Elke kolom moet een naam hebben.');
   if(new Set(normalized).size!==normalized.length) errors.push('Kolomnamen moeten uniek zijn, ook na normalisatie.');
   if(normalized.includes('organization')||normalized.includes('organizationunitid')) errors.push('Gebruik geen gereserveerde technische kolomnaam.');
-  const expected=[...headers].sort().join('\\u0000');
+  const expected=[...headers].sort().join('\u0000');
   for(let index=0;index<rows.length;index++){
     const row=rows[index];
     if(!row||typeof row!=='object'||Array.isArray(row)){errors.push('Gegevensrij '+(index+1)+' heeft geen geldige structuur.');break;}
-    if(Object.keys(row).sort().join('\\u0000')!==expected){errors.push('Gegevensrij '+(index+1)+' heeft een afwijkende kolomstructuur.');break;}
+    if(Object.keys(row).sort().join('\u0000')!==expected){errors.push('Gegevensrij '+(index+1)+' heeft een afwijkende kolomstructuur.');break;}
     for(const [key,value] of Object.entries(row)){
       if(value!==null&&value!==undefined&&!['string','number','boolean'].includes(typeof value)){errors.push('Kolom '+key+' bevat een niet-ondersteund gegevenstype.');break;}
       if(typeof value==='number'&&!Number.isFinite(value)){errors.push('Kolom '+key+' bevat een ongeldig getal.');break;}
