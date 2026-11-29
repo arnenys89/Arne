@@ -4,6 +4,14 @@ async function init(){
   const r=await fetch('/api/me'+(selected?'?organizationUnitId='+encodeURIComponent(selected):''),{headers:{accept:'application/json'}});
   const data=await r.json();if(!r.ok)throw new Error(data.error||'Aanmelden is vereist.');
   $('identity').textContent=(data.user.display_name||data.user.email)+' · '+data.user.email;
+  const dataRoles=(data.assignments||[]).filter(row=>row.application_id==='datawijsheid');
+  const canImport=Boolean(data.superadmin||dataRoles.some(role=>(role.permissions||[]).includes('*')||(role.permissions||[]).includes('data.import')));
+  const uploadGrid=document.querySelector('.dw-upload-grid');
+  if(uploadGrid)uploadGrid.hidden=!canImport;
+  const uploadHeading=document.querySelector('.dw-upload-panel .panel-heading h3');
+  if(uploadHeading)uploadHeading.textContent=canImport?'Dataset toevoegen':'Eigen datasets';
+  const uploadIntro=document.querySelector('.dw-upload-panel .panel-heading .muted');
+  if(uploadIntro)uploadIntro.textContent=canImport?'Importeer een CSV-bestand. SAPOV bewaart de gegevens binnen de geselecteerde organisatiecontext.':'Raadpleeg datasets die binnen je toegewezen organisatiebereik beschikbaar zijn.';
   const units=data.contexts||[],chosen=data.selectedOrganizationUnit||units[0];
   $('dw-level').innerHTML=units.map(u=>'<option value="'+esc(u.id)+'">'+esc(u.name)+' · '+esc(({koepel:'Koepel',schoolbestuur:'Schoolbestuur',school:'School',locatie:'Campus/vestiging'}[u.unit_type]||u.unit_type))+'</option>').join('');
   if(chosen)$('dw-level').value=chosen.id;
