@@ -194,7 +194,8 @@ export default {
       const assignments=selectedUnit?roleRows.results.filter(row=>{
         if(Number(row.enabled)!==1||!visibleAppIds.has(row.application_id))return false;
         const anchors=access.results.filter(x=>x.application_id===row.application_id&&Number(x.enabled)===1).map(x=>x.organization_unit_id);
-        return anchors.some(anchor=>relatedToAnchor(units.results,selectedUnit.id,anchor))&&relatedToAnchor(units.results,selectedUnit.id,row.organization_unit_id);
+        const scope=resolveOrganizationScope(units.results,anchors,selectedUnit.id,superadmin);
+        return Boolean(scope&&scope.roots.some(root=>relatedToAnchor(units.results,root,row.organization_unit_id)));
       }).map(row=>({...row,permissions:JSON.parse(row.permissions_json||'[]')})):[];
       const dataScope=selectedUnit?Object.fromEntries(visibleApps.map(app=>{
         const anchors=access.results.filter(x=>x.application_id===app.id&&Number(x.enabled)===1).map(x=>x.organization_unit_id);
@@ -228,7 +229,7 @@ export default {
       if(!unitId)return json({error:'Je hebt geen toegang tot deze toepassing.'},403);
       const scope=resolveOrganizationScope(units.results,anchors,unitId,superadmin);
       if(!scope)return json({error:'Deze organisatiecontext valt buiten je toegewezen bereik.'},403);
-      const roles=roleRows.results.filter(row=>Number(row.enabled)===1&&anchors.some(anchor=>relatedToAnchor(units.results,unitId,anchor))&&relatedToAnchor(units.results,unitId,row.organization_unit_id))
+      const roles=roleRows.results.filter(row=>Number(row.enabled)===1&&scope.roots.some(root=>relatedToAnchor(units.results,root,row.organization_unit_id)))
         .map(row=>({id:row.role_id,name:row.name,description:row.description,permissions:JSON.parse(row.permissions_json||'[]'),scopeUnitId:row.organization_unit_id}));
       return json({
         user:{id:user.id,email:user.email,display_name:user.display_name},
