@@ -367,6 +367,8 @@ export default {
         if(!allowedSources.size||rows.some(row=>!allowedSources.has(String(row[headers[externalKeyIndex]]??'').trim())))return json({error:'De CSV bevat instellingsnummers buiten je toegestane gegevensbereik of er ontbreken officiële bronkoppelingen.'},403);
       }else if(scope.roots.length!==1){
         return json({error:'Deze CSV bevat geen herkenbare organisatiekolom. Selecteer één afzonderlijke school of campus voordat je een bestand zonder organisatie-ID importeert.'},409);
+      }else if(['schoolbestuur','koepel'].includes(rootUnit.unit_type)){
+        return json({error:'Voor imports op bestuurs- of koepelniveau is een officiële instellingsnummerkolom verplicht, zodat scholen buiten je bereik worden uitgesloten.'},400);
       }
       const datasetId=id();
       await env.DB.prepare("INSERT INTO datawijsheid_datasets(id,name,description,domain,source_name,period_label,owner_unit_id,aggregation_level,schema_json,row_count,quality_status,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)")
