@@ -16,6 +16,15 @@ async function validateIndicatorContractInUi(){
  $('dw-indicator-validation-status').textContent='Indicator '+code+' is gevalideerd.';
  $('dw-indicator-validation-form').reset();await loadIndicatorCatalog();
 }
+async function validateDatasetInUi(){
+ const id=$('dw-dataset-validate-id').value;if(!id)throw new Error('Selecteer eerst een dataset.');
+ const evidence={source_verified:$('dw-dataset-evidence-source').checked,definition_verified:$('dw-dataset-evidence-definition').checked,population_verified:$('dw-dataset-evidence-population').checked,period_verified:$('dw-dataset-evidence-period').checked,unit_verified:$('dw-dataset-evidence-unit').checked,completeness_verified:$('dw-dataset-evidence-completeness').checked,organization_mapping_verified:$('dw-dataset-evidence-mapping').checked,aggregation_verified:$('dw-dataset-evidence-aggregation').checked,privacy_verified:$('dw-dataset-evidence-privacy').checked};
+ const response=await fetch('/api/datawijsheid/datasets/'+encodeURIComponent(id)+'/valideren',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({organizationUnitId:$('dw-level').value,evidence})});
+ const data=await response.json();if(!response.ok)throw new Error((data.missing||[]).join(', ')||data.error||'Datasetvalidatie mislukt.');
+ $('dw-dataset-validation-status').textContent=data.validated_count+' dataset(s) inhoudelijk gevalideerd.';
+ $('dw-dataset-validation-form').reset();await loadSavedDatasets();await loadAnalysisDatasets();
+}
+
 async function loadIndicatorCatalog(){
  const unit=$('dw-level')?.value;if(!unit)return;
  const node=$('dw-indicator-list');if(!node)return;
@@ -40,6 +49,7 @@ async function init(){
   const canImport=Boolean(data.superadmin||dataRoles.some(role=>(role.permissions||[]).includes('*')||(role.permissions||[]).includes('data.import')));
   const canManageIndicators=Boolean(data.superadmin||dataRoles.some(role=>(role.permissions||[]).includes('*')||(role.permissions||[]).includes('data.manage')));
   const indicatorAdmin=$('dw-indicator-admin');if(indicatorAdmin){indicatorAdmin.hidden=!canManageIndicators;indicatorAdmin.style.display=canManageIndicators?'':'none';}
+  const datasetValidationPanel=$('dw-dataset-validation');if(datasetValidationPanel){datasetValidationPanel.hidden=!canManageIndicators;datasetValidationPanel.style.display=canManageIndicators?'':'none';}
   const uploadGrid=document.querySelector('.dw-upload-grid');
   if(uploadGrid){uploadGrid.hidden=!canImport;uploadGrid.style.display=canImport?'':'none';}
   const uploadHeading=document.querySelector('.dw-upload-panel .panel-heading h3');
@@ -57,6 +67,7 @@ async function init(){
   $('dw-upload-submit').addEventListener('click',()=>importDataset().catch(error=>{$('dw-upload-status').textContent=error.message;}));
   $('dw-indicator-form')?.addEventListener('submit',event=>{event.preventDefault();saveIndicatorContract().catch(error=>$('dw-indicator-save-status').textContent=error.message);});
   $('dw-indicator-validation-form')?.addEventListener('submit',event=>{event.preventDefault();validateIndicatorContractInUi().catch(error=>$('dw-indicator-validation-status').textContent=error.message);});
+  $('dw-dataset-validation-form')?.addEventListener('submit',event=>{event.preventDefault();validateDatasetInUi().catch(error=>$('dw-dataset-validation-status').textContent=error.message);});
   $('dw-level').addEventListener('change',()=>{loadSavedDatasets();loadIndicatorCatalog();loadAnalysisDatasets().catch(e=>$('dw-analysis-status').textContent=e.message);});
   $('dw-analysis-dataset').addEventListener('change',()=>loadAnalysisRows($('dw-analysis-dataset').value).catch(e=>$('dw-analysis-status').textContent=e.message));
   $('dw-chart-x').addEventListener('change',renderAnalysisChart);$('dw-chart-y').addEventListener('change',renderAnalysisChart);$('dw-chart-type').addEventListener('change',renderAnalysisChart);$('dw-chart-aggregation')?.addEventListener('change',renderAnalysisChart);
@@ -158,6 +169,7 @@ async function loadSavedDatasets(){
  try{
   const response=await fetch('/api/datawijsheid/datasets?organizationUnitId='+encodeURIComponent(unit));
   const data=await response.json();if(!response.ok)throw new Error(data.error||'Datasets niet beschikbaar.');
+  const validateSelect=$('dw-dataset-validate-id');if(validateSelect){const previous=validateSelect.value;validateSelect.innerHTML='<option value="">Selecteer dataset</option>'+(data.datasets||[]).map(d=>'<option value="'+esc(d.id)+'">'+esc(d.name)+' · '+esc(d.period_label||d.domain)+' · '+(d.quality_status==='validated'?'gevalideerd':'te valideren')+'</option>').join('');if((data.datasets||[]).some(d=>d.id===previous))validateSelect.value=previous;}
   $('dw-saved-datasets').innerHTML=data.datasets?.length?'<div class="dw-saved-list">'+data.datasets.map(d=>'<div class="dw-saved-item"><b>'+esc(d.name)+'</b><span>'+esc(d.domain)+' · '+esc(d.period_label||'Geen periode')+'</span><small>'+Number(d.row_count||0).toLocaleString('nl-BE')+' rijen · '+esc(d.aggregation_level)+(Number(d.contributing_datasets)>1?' · '+d.contributing_datasets+' instellingen':'')+'</small><small>'+(d.quality_status==='validated'?'Inhoudelijk gevalideerd':'Nog niet inhoudelijk gevalideerd')+'</small><small>'+esc(d.owner_name||'')+'</small></div>').join('')+'</div>':'<p class="dw-empty">Er zijn nog geen eigen datasets toegevoegd aan deze organisatiecontext.</p>';
  }catch(error){$('dw-saved-datasets').innerHTML='<div class="dw-api-error">'+esc(error.message)+'</div>';}
 }
