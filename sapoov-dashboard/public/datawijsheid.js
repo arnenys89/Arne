@@ -15,7 +15,11 @@ async function init(){
 }
 init();
 /* Overzicht 1: leerlingenstromen naar een geselecteerde vestigingsplaats */
-let flowMap=null, flowLayer=null, flowRows=[], flowFeatures=[], flowSelected=null;
+let flowMap=null, flowLayer=null, flowRows=[], flowFeatures=[], flowSelected=null, flowLoading=false;
+const flowYears=Array.from({length:10},(_,i)=>2017+i);
+const flowYearValue=i=>{const y=flowYears[i];return y+'-'+(y+1);};
+const flowYearLabel=i=>{const y=flowYears[i];return y+'–'+(y+1);};
+let flowYearIndex=8;
 const flowNorm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
 function csvRows(text){
  const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(Boolean);
@@ -61,23 +65,45 @@ function renderFlowMap(){
  $('flow-detail').textContent=subset.length?'Klik op een gemeente om het aantal leerlingen uit die gemeente te bekijken.':'De dataset bevat geen rijen voor deze combinatie. Controleer de selectie of de veldkoppeling.';
 }
 async function loadFlowData(){
+ if(flowLoading)return;flowLoading=true;
  $('flow-status').textContent='Leerlingenstromen laden…';
+ $('flow-year-label').textContent=flowYearLabel(flowYearIndex);
+ const schooljaar=flowYearValue(flowYearIndex),teldatum=$('flow-date').value;
  try{
   const unit=new URLSearchParams(location.search).get('organizationUnitId')||'';
-  const res=await fetch('/api/datawijsheid/leerlingenstromen?organizationUnitId='+encodeURIComponent(unit));
-  if(!res.ok)throw Error('De leerlingenstromendataset kon niet worden opgehaald ('+res.status+').');
+  const qs=new URLSearchParams({organizationUnitId:unit,schooljaar,teldatum});
+  const res=await fetch('/api/datawijsheid/leerlingenstromen?'+qs.toString());
+  if(!res.ok)throw Error('De leerlingenstromendataset voor '+schooljaar+' kon niet worden opgehaald ('+res.status+').');
   const csv=await res.text();flowRows=csvRows(csv);
-  if(!flowRows.length)throw Error('De dataset bevat geen leesbare gegevens.');
-  const keys=Object.keys(flowRows[0]);
-  const destCol=findCol(keys,['vestigingsplaats','bestemming','vestiging','instelling']);
-  if(!destCol)throw Error('De kolom voor vestigingsplaats kon niet automatisch worden herkend. De bronkolommen zijn: '+keys.join(', '));
+  if(!flowRows.length)throw Error('De dataset voor '+schooljaar+' bevat geen leesbare gegevens.');
+  const keys=Object.keys(flowRows[0]),destCol=findCol(keys,['vestigingsplaats','bestemming','vestiging','instelling']);
+  if(!destCol)throw Error('De kolom voor vestigingsplaats kon niet automatisch worden herkend. Bronkolommen: '+keys.join(', '));
   const dests=[...new Set(flowRows.map(r=>String(r[destCol]||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'nl'));
-  $('flow-destination').innerHTML=dests.map(x=>'<option>'+esc(x)+'</option>').join('');
+  const current=$('flow-destination').value;
+  $('flow-destination').innerHTML=dests.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join('');
+  if(dests.includes(current))$('flow-destination').value=current;
   $('flow-destination').disabled=false;
-  $('flow-destination').addEventListener('change',renderFlowMap);
-  $('flow-level').addEventListener('change',renderFlowMap);
-  $('flow-status').textContent=dests.length+' vestigingsplaatsen';
+  $('flow-status').textContent=schooljaar+' · '+dests.length+' vestigingsplaatsen';
   renderFlowMap();
- }catch(e){$('flow-status').textContent='Bron niet beschikbaar';$('flow-detail').textContent=e.message;}
+ }catch(e){flowRows=[];$('flow-status').textContent='Bron niet beschikbaar';$('flow-detail').textContent=e.message;$('flow-total').textContent='—';}
+ finally{flowLoading=false;}
 }
-if($('flow-map')){initFlowMap();loadFlowData();}
+function setFlowYear(index){
+ flowYearIndex=Math.max(0,Math.min(flowYears.length-1,index));
+ $('flow-year-range').value=String(flowYearIndex);
+ $('flow-year-label').textContent=flowYearLabel(flowYearIndex);
+ loadFlowData();
+}
+function initFlowTimeline(){
+ const range=$('flow-year-range');if(!range)return;
+ flowYearIndex=Number(range.value)||8;
+ $('flow-year-label').textContent=flowYearLabel(flowYearIndex);
+ range.addEventListener('input',()=>{flowYearIndex=Number(range.value);$('flow-year-label').textContent=flowYearLabel(flowYearIndex);});
+ range.addEventListener('change',()=>loadFlowData());
+ $('flow-year-prev').addEventListener('click',()=>setFlowYear(flowYearIndex-1));
+ $('flow-year-next').addEventListener('click',()=>setFlowYear(flowYearIndex+1));
+ $('flow-date').addEventListener('change',()=>{if($('flow-date').value==='1feb'&&flowYearIndex===9)setFlowYear(8);else loadFlowData();});
+ $('flow-destination').addEventListener('change',renderFlowMap);
+ $('flow-level').addEventListener('change',renderFlowMap);
+}
+if($('flow-map')){initFlowMap();initFlowTimeline();loadFlowData();}
