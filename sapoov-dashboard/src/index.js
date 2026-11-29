@@ -240,20 +240,27 @@ export default {
 
     if (method==='GET' && path==='/api/datawijsheid/omkadering') {
       const unitId=url.searchParams.get('organizationUnitId')||'';
-      const access=unitId?await env.DB.prepare("SELECT enabled FROM user_application_access_scopes WHERE user_id=? AND application_id='datawijsheid' AND organization_unit_id=?").bind(user.id,unitId).first():null;
-      if(!superadmin&&(!access||Number(access.enabled)!==1))return new Response('Geen toegang tot Datawijsheid binnen deze organisatiecontext.',{status:403});
+      const scope=await resolveApplicationScope(env.DB,user.id,'datawijsheid',unitId,superadmin);
+      if(!scope)return new Response('Geen toegang tot Datawijsheid binnen deze organisatiecontext.',{status:403});
       const source='https://opendata.dataplatform-onderwijs.vlaanderen.be/omkaderingen/omkadering_generiek.csv';
       try{
         const upstream=await fetch(source,{cf:{cacheTtl:3600,cacheEverything:true}});
         if(!upstream.ok)return new Response('De AGODI-dataset omkadering is tijdelijk niet beschikbaar.',{status:502});
-        return new Response(upstream.body,{headers:{'content-type':'text/csv; charset=utf-8','cache-control':'private, max-age=3600'}});
+        let csv=await upstream.text();
+        if(!superadmin){
+          const ids=await sourceIdsForScope(env.DB,scope,'agodi');
+          const filtered=filterCsvToSourceIds(csv,ids);
+          if(!filtered)return new Response('De gegevens zijn afgeschermd: koppel eerst de AGODI-instellingsnummers aan de toegankelijke scholen. De bronkolom kon niet veilig worden herkend.',{status:503});
+          csv=filtered.csv;
+        }
+        return new Response(csv,{headers:{'content-type':'text/csv; charset=utf-8','cache-control':'private, no-store'}});
       }catch{return new Response('De verbinding met de AGODI-dataset omkadering is mislukt.',{status:502});}
     }
 
     if (method==='GET' && path==='/api/datawijsheid/leerlingenstromen') {
       const unitId=url.searchParams.get('organizationUnitId')||'';
-      const access=unitId?await env.DB.prepare("SELECT enabled FROM user_application_access_scopes WHERE user_id=? AND application_id='datawijsheid' AND organization_unit_id=?").bind(user.id,unitId).first():null;
-      if(!superadmin&&(!access||Number(access.enabled)!==1))return new Response('Geen toegang tot Datawijsheid binnen deze organisatiecontext.',{status:403});
+      const scope=await resolveApplicationScope(env.DB,user.id,'datawijsheid',unitId,superadmin);
+      if(!scope)return new Response('Geen toegang tot Datawijsheid binnen deze organisatiecontext.',{status:403});
       const schooljaar=String(url.searchParams.get('schooljaar')||'2025-2026');
       const teldatum=String(url.searchParams.get('teldatum')||'1okt');
       const allowedYears=new Set(Array.from({length:10},(_,i)=>(2017+i)+'-'+(2018+i)));
@@ -262,7 +269,14 @@ export default {
       try{
         const upstream=await fetch(source,{cf:{cacheTtl:3600,cacheEverything:true}});
         if(!upstream.ok)return new Response('De Vlaamse dataset is tijdelijk niet beschikbaar.',{status:502});
-        return new Response(upstream.body,{headers:{'content-type':'text/csv; charset=utf-8','cache-control':'public, max-age=3600','access-control-allow-origin':'*'}});
+        let csv=await upstream.text();
+        if(!superadmin){
+          const ids=await sourceIdsForScope(env.DB,scope,'dataloep');
+          const filtered=filterCsvToSourceIds(csv,ids);
+          if(!filtered)return new Response('De leerlingenstromen zijn afgeschermd: koppel eerst de Dataloep-instellingsnummers aan de toegankelijke scholen. De bronkolom kon niet veilig worden herkend.',{status:503});
+          csv=filtered.csv;
+        }
+        return new Response(csv,{headers:{'content-type':'text/csv; charset=utf-8','cache-control':'private, no-store'}});
       }catch{return new Response('De verbinding met de Vlaamse onderwijsdatabron is mislukt.',{status:502});}
     }
 
