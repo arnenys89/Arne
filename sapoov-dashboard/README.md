@@ -67,3 +67,8 @@ De organisatieboom is Koepel → Schoolbestuur → School → Locatie/vestigings
 Voor Datawijsheid worden ruwe brongegevens server-side gefilterd op officiële instellingsnummers. De superadmin beheert deze koppelingen in Gebruikersbeheer → Officiële instellingsnummers koppelen. Zonder gevalideerde mapping of herkenbare bronkolom wordt de aanvraag geweigerd; ongefilterde data wordt niet teruggegeven.
 
 Zie [ORGANISATIERECHTEN-EN-DATAAFSCHERMING.md](./ORGANISATIERECHTEN-EN-DATAAFSCHERMING.md) voor de volledige regels, voorbeelden en acceptatiechecklist.
+
+
+## Aansluiten van bestaande toepassingen op de gegevensscope
+
+De centrale API geeft per request de effectieve `dataScopeUnitIds` terug. Elke gekoppelde toepassing moet die lijst server-side gebruiken in alle lees-, schrijf-, export- en downloadqueries. Alleen het tonen of verbergen van schoolkeuzes in de browser volstaat niet. Zie [INTEGRATIE-SCOPES-APPLICATIES.md](./INTEGRATIE-SCOPES-APPLICATIES.md) voor de Worker-integratie, querypatronen en acceptatietests. Datawijsheid past deze afscherming al toe; de overige bestaande toepassingen moeten nog afzonderlijk op hun eigen databank en Worker worden aangesloten.
