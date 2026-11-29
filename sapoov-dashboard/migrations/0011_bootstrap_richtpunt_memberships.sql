@@ -35,7 +35,8 @@ WHERE organization_unit_id='schoolbestuur-provinciebestuur-oost-vlaanderen'
   AND user_id IN (
     SELECT id FROM users
     WHERE status='active'
-      AND lower(email) LIKE '%@richtpuntninovezottegem.be'
+      AND (lower(email) LIKE '%@richtpuntninovezottegem.be'
+           OR lower(email) LIKE '%@ptiz.be')
   );
 
 INSERT OR IGNORE INTO audit_events
