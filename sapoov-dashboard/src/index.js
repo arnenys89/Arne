@@ -159,7 +159,8 @@ export function filterJsonToSourceIds(value, allowedIds, state={matched:0}) {
   const metadataKeys=new Set(['context','type','total','count','page','pagesize','limit','offset','next','previous','status','success','version','links']);
   const norm=key=>String(key).toLowerCase().replace(/[^a-z0-9]/g,'');
   if(Array.isArray(value)){
-    return value.map(item=>item&&typeof item==='object'?filterJsonToSourceIds(item,allowedIds,state):null).filter(item=>item!==null);
+    const filtered=value.map(item=>item&&typeof item==='object'?filterJsonToSourceIds(item,allowedIds,state):null).filter(item=>item!==null);
+    return filtered.length?filtered:null;
   }
   if(value&&typeof value==='object'){
     const idKey=Object.keys(value).find(key=>candidates.has(norm(key)));
