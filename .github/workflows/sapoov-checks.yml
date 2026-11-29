@@ -30,3 +30,5 @@ jobs:
           node --check public/datawijsheid.js
       - name: Rechten- en scope-tests
         run: npm test
+      - name: D1-migratietest
+        run: python3 -m unittest tests/test_migration_0008.py
