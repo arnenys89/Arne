@@ -140,6 +140,35 @@ function csvCell(value) {
   const text=String(value??'');
   return /[",\r\n]/.test(text)?'"'+text.replace(/"/g,'""')+'"':text;
 }
+
+const indicatorAggregationRules = new Set(['sum','ratio','weighted_average','average','count','min','max','non_additive']);
+export function validateIndicatorContract(input) {
+  const value=input&&typeof input==='object'?input:{},errors=[];
+  const code=String(value.code||'').trim().toUpperCase(),name=String(value.name||'').trim(),aggregation=String(value.aggregation_rule||''),organizationLevel=String(value.organization_level||'');
+  if(!/^[A-Z][A-Z0-9_]{2,63}$/.test(code))errors.push('De indicatorcode moet 3 tot 64 tekens bevatten en beginnen met een letter.');
+  if(!name||name.length>160)errors.push('Geef een indicatornaam op van maximaal 160 tekens.');
+  if(!String(value.definition||'').trim())errors.push('Een inhoudelijke definitie is verplicht.');
+  if(!String(value.source_name||'').trim())errors.push('De officiële databron moet worden vermeld.');
+  if(!String(value.unit||'').trim())errors.push('De meeteenheid moet expliciet zijn.');
+  if(!String(value.population||'').trim())errors.push('De populatie/noemer van de indicator moet beschreven zijn.');
+  if(!['locatie','school','schoolbestuur','koepel','meerdere'].includes(organizationLevel))errors.push('Kies een geldig organisatieniveau.');
+  if(!indicatorAggregationRules.has(aggregation))errors.push('Ongeldige aggregatieregel.');
+  if(!String(value.period_type||'').trim())errors.push('De periode- of peildatumdefinitie is verplicht.');
+  if(!String(value.privacy_rule||'').trim())errors.push('De privacy- en onderdrukkingsregel is verplicht.');
+  if(aggregation==='ratio'&&(!String(value.numerator_field||'').trim()||!String(value.denominator_field||'').trim()))errors.push('Een ratio vereist een expliciete teller- en noemervariabele.');
+  if(aggregation==='weighted_average'&&(!String(value.value_field||'').trim()||!String(value.weight_field||'').trim()))errors.push('Een gewogen gemiddelde vereist een waarde- en wegingsvariabele.');
+  if(aggregation==='average'&&!String(value.value_field||'').trim())errors.push('Een gemiddelde vereist een waardevariabele.');
+  if(aggregation==='sum'&&!String(value.value_field||'').trim())errors.push('Een som vereist een optelbare waardevariabele.');
+  const dimensions=Array.isArray(value.dimensions)?value.dimensions.map(x=>String(x).trim()).filter(Boolean):[];
+  if(dimensions.length>30||dimensions.some(x=>x.length>80))errors.push('Geef maximaal 30 dimensies op (maximaal 80 tekens per dimensie).');
+  return {ok:errors.length===0,errors,contract:{code,name,domain:String(value.domain||'Algemeen').slice(0,80),description:String(value.description||'').slice(0,2000),definition:String(value.definition||'').slice(0,4000),source_name:String(value.source_name||'').slice(0,200),source_url:String(value.source_url||'').slice(0,1000),source_version:String(value.source_version||'').slice(0,120),unit:String(value.unit||'').slice(0,100),population:String(value.population||'').slice(0,1000),period_type:String(value.period_type||'').slice(0,120),organization_level:organizationLevel,aggregation_rule:aggregation,numerator_field:String(value.numerator_field||'').slice(0,120),denominator_field:String(value.denominator_field||'').slice(0,120),value_field:String(value.value_field||'').slice(0,120),weight_field:String(value.weight_field||'').slice(0,120),dimensions,privacy_rule:String(value.privacy_rule||'').slice(0,1000)}};
+}
+export function validateIndicatorEvidence(evidence={}) {
+  const required=['source_verified','schema_verified','definition_verified','population_verified','period_verified','aggregation_verified','organization_mapping_verified','privacy_verified'];
+  const missing=required.filter(key=>evidence[key]!==true);
+  return {ok:missing.length===0,missing};
+}
+
 export function validateImportedDataset(rows) {
   const errors=[];
   if(!Array.isArray(rows)||rows.length===0) return {ok:false,headers:[],rowCount:0,errors:['De dataset bevat geen gegevensrijen.']};
@@ -362,6 +391,54 @@ export default {
         }
         return new Response(csv,{headers:{'content-type':'text/csv; charset=utf-8','cache-control':'private, no-store'}});
       }catch{return new Response('De verbinding met de Vlaamse onderwijsdatabron is mislukt.',{status:502});}
+    }
+
+
+    const indicatorValidationMatch=path.match(/^\/api\/datawijsheid\/indicatoren\/([A-Z][A-Z0-9_]{2,63})\/valideren$/);
+    if(method==='POST'&&indicatorValidationMatch){
+      const data=await bodyJson(request);
+      const unitId=String(data?.organizationUnitId||url.searchParams.get('organizationUnitId')||'');
+      const scope=await resolveApplicationScope(env.DB,user.id,'datawijsheid',unitId,superadmin);
+      if(!scope)return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
+      if(!superadmin&&!scope.roles.some(role=>role.permissions.includes('*')||role.permissions.includes('data.manage')))return json({error:'Je hebt geen recht om indicatorcontracten inhoudelijk te valideren.'},403);
+      const evidence=validateIndicatorEvidence(data?.evidence||{});
+      if(!evidence.ok)return json({error:'De indicator kan nog niet als gevalideerd worden gepubliceerd.',missing:evidence.missing},400);
+      const existing=await env.DB.prepare("SELECT code FROM datawijsheid_indicators WHERE code=? AND owner_unit_id IN (SELECT value FROM json_each(?))").bind(indicatorValidationMatch[1],JSON.stringify(scope.unitIds)).first();
+      if(!existing)return json({error:'Indicator niet gevonden binnen je gegevensbereik.'},404);
+      await env.DB.prepare("UPDATE datawijsheid_indicators SET quality_status='gevalideerd',validation_json=?,validated_by=?,validated_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE code=?")
+        .bind(JSON.stringify(data.evidence),user.id,indicatorValidationMatch[1]).run();
+      await audit(env.DB,user,'data.indicator.validate','datawijsheid_indicator',indicatorValidationMatch[1],{evidence:data.evidence});
+      return json({code:indicatorValidationMatch[1],quality_status:'gevalideerd',validated_at:new Date().toISOString()});
+    }
+
+    if(path==='/api/datawijsheid/indicatoren'&&method==='GET'){
+      const unitId=url.searchParams.get('organizationUnitId')||'';
+      const scope=await resolveApplicationScope(env.DB,user.id,'datawijsheid',unitId,superadmin);
+      if(!scope)return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
+      const result=await env.DB.prepare(`SELECT code,name,domain,description,definition,source_name,source_url,source_version,unit,population,period_type,organization_level,aggregation_rule,numerator_field,denominator_field,value_field,weight_field,dimensions_json,privacy_rule,quality_status,validation_json,validated_at,updated_at
+        FROM datawijsheid_indicators WHERE owner_unit_id IN (SELECT value FROM json_each(?)) OR visibility='shared'
+        ORDER BY domain,name`).bind(JSON.stringify(scope.unitIds)).all();
+      return json({indicators:(result.results||[]).map(row=>({...row,dimensions:JSON.parse(row.dimensions_json||'[]'),validation:JSON.parse(row.validation_json||'{}')})),scopeRoots:scope.roots});
+    }
+
+    if(path==='/api/datawijsheid/indicatoren'&&method==='POST'){
+      const data=await bodyJson(request),unitId=String(data?.organizationUnitId||'');
+      const scope=await resolveApplicationScope(env.DB,user.id,'datawijsheid',unitId,superadmin);
+      if(!scope)return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
+      if(!superadmin&&!scope.roles.some(role=>role.permissions.includes('*')||role.permissions.includes('data.manage')))return json({error:'Je hebt geen recht om indicatorcontracten te beheren.'},403);
+      if(scope.roots.length!==1)return json({error:'Selecteer één concrete organisatiecontext om een indicator vast te leggen.'},409);
+      const validated=validateIndicatorContract(data);
+      if(!validated.ok)return json({error:'Het indicatorcontract is onvolledig of ongeldig.',errors:validated.errors},400);
+      const c=validated.contract,owner=scope.roots[0],status='in_opbouw';
+      const existing=await env.DB.prepare('SELECT owner_unit_id FROM datawijsheid_indicators WHERE code=?').bind(c.code).first();
+      if(existing&&existing.owner_unit_id!==owner)return json({error:'Deze indicatorcode bestaat al buiten je eigen organisatiecontext. Kies een unieke code.'},409);
+      await env.DB.prepare(`INSERT INTO datawijsheid_indicators(code,name,domain,description,definition,source_name,source_url,source_version,unit,population,period_type,organization_level,aggregation_rule,numerator_field,denominator_field,value_field,weight_field,dimensions_json,privacy_rule,quality_status,owner_unit_id,visibility,created_by)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'organization',?)
+        ON CONFLICT(code) DO UPDATE SET name=excluded.name,domain=excluded.domain,description=excluded.description,definition=excluded.definition,source_name=excluded.source_name,source_url=excluded.source_url,source_version=excluded.source_version,unit=excluded.unit,population=excluded.population,period_type=excluded.period_type,organization_level=excluded.organization_level,aggregation_rule=excluded.aggregation_rule,numerator_field=excluded.numerator_field,denominator_field=excluded.denominator_field,value_field=excluded.value_field,weight_field=excluded.weight_field,dimensions_json=excluded.dimensions_json,privacy_rule=excluded.privacy_rule,quality_status='in_opbouw',validation_json='{}',validated_by=NULL,validated_at=NULL,updated_at=CURRENT_TIMESTAMP
+        WHERE datawijsheid_indicators.owner_unit_id=excluded.owner_unit_id`)
+        .bind(c.code,c.name,c.domain,c.description,c.definition,c.source_name,c.source_url,c.source_version,c.unit,c.population,c.period_type,c.organization_level,c.aggregation_rule,c.numerator_field,c.denominator_field,c.value_field,c.weight_field,JSON.stringify(c.dimensions),c.privacy_rule,status,owner,user.id).run();
+      await audit(env.DB,user,'data.indicator.save','datawijsheid_indicator',c.code,{owner_unit_id:owner,quality_status:status});
+      return json({code:c.code,name:c.name,quality_status:status},201);
     }
 
     const datasetRowsMatch=path.match(/^\/api\/datawijsheid\/datasets\/([a-zA-Z0-9-]+)\/rows$/);
