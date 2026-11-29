@@ -119,8 +119,8 @@ function renderApps(){
   $('apps').innerHTML='<div class="message">Kies eerst de organisatiecontext waarin je wilt werken.</div>';applyContextToLinks();return;
  }
  $('apps').innerHTML=dashboardApps.map(a=>{
-  const internal=['werkplekreservatie','beleidskompas'].includes(a.id);
-  const target=a.id==='werkplekreservatie'?'/werkplekreservatie':a.id==='beleidskompas'?'/beleidskompas':(a.url||'#');
+  const internal=['werkplekreservatie','beleidskompas','datawijsheid'].includes(a.id);
+  const target=a.id==='werkplekreservatie'?'/werkplekreservatie':a.id==='beleidskompas'?'/beleidskompas':a.id==='datawijsheid'?'/datawijsheid':(a.url||'#');
   return `<a class="app" data-app-target="${esc(target)}" href="${needsContext?'#':esc(contextUrl(target))}" ${needsContext?'aria-label="'+esc(a.name)+' — kies eerst een organisatiecontext"':(internal?'':'target="_blank" rel="noopener noreferrer"')}><span class="app-icon">${iconSvg(a.icon)}</span><h3>${esc(a.name)}</h3><p>${esc(a.description)}</p>${needsContext?'<small>Kies een school of bestuur om te openen</small>':''}</a>`;
  }).join('')||'<div class="message">Er zijn momenteel geen actieve toepassingen beschikbaar.</div>';
  applyContextToLinks();
