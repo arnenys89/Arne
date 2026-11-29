@@ -88,15 +88,30 @@ function resolveOrganizationScope(units, anchors, selectedUnitId, superadmin=fal
   const unitIds=units.filter(unit=>roots.some(root=>isUnitWithin(units,unit.id,root))).map(unit=>unit.id);
   return {selectedUnit:selected,roots,unitIds};
 }
+function intersectOrganizationScopes(units,first,second) {
+  if(!first||!second)return null;
+  let roots=[];
+  for(const a of first.roots)for(const b of second.roots){
+    if(isUnitWithin(units,a,b))roots.push(a);
+    else if(isUnitWithin(units,b,a))roots.push(b);
+  }
+  roots=[...new Set(roots)].filter(root=>!roots.some(other=>other!==root&&isUnitWithin(units,root,other)));
+  if(!roots.length)return null;
+  return {selectedUnit:first.selectedUnit,roots,unitIds:units.filter(unit=>roots.some(root=>isUnitWithin(units,unit.id,root))).map(unit=>unit.id)};
+}
 async function resolveApplicationScope(db,userId,applicationId,selectedUnitId,superadmin=false) {
-  const [unitRows,grantRows,roleRows]=await Promise.all([
+  const [unitRows,membershipRows,grantRows,roleRows]=await Promise.all([
     db.prepare("SELECT id,parent_id,unit_type,name FROM organization_units WHERE active=1").all(),
+    db.prepare("SELECT organization_unit_id,enabled,scope_verified FROM user_organization_memberships WHERE user_id=?").bind(userId).all(),
     db.prepare("SELECT organization_unit_id,enabled,scope_verified FROM user_application_access_scopes WHERE user_id=? AND application_id=?").bind(userId,applicationId).all(),
     db.prepare("SELECT organization_unit_id,enabled,scope_verified FROM user_application_role_scopes WHERE user_id=? AND application_id=?").bind(userId,applicationId).all()
   ]);
   const units=unitRows.results||[];
-  const anchors=superadmin?[]:grantRows.results.filter(row=>Number(row.enabled)===1&&Number(row.scope_verified)===1).map(row=>row.organization_unit_id);
-  const scope=resolveOrganizationScope(units,anchors,selectedUnitId,superadmin);
+  const memberAnchors=superadmin?[]:membershipRows.results.filter(row=>Number(row.enabled)===1&&Number(row.scope_verified)===1).map(row=>row.organization_unit_id);
+  const appAnchors=superadmin?[]:grantRows.results.filter(row=>Number(row.enabled)===1&&Number(row.scope_verified)===1).map(row=>row.organization_unit_id);
+  const membershipScope=resolveOrganizationScope(units,memberAnchors,selectedUnitId,superadmin);
+  const applicationScope=resolveOrganizationScope(units,appAnchors,selectedUnitId,superadmin);
+  const scope=intersectOrganizationScopes(units,membershipScope,applicationScope);
   if(!scope)return null;
   const hasRole=superadmin||roleRows.results.some(row=>Number(row.enabled)===1&&Number(row.scope_verified)===1&&scope.roots.some(root=>relatedToAnchor(units,root,row.organization_unit_id)));
   return hasRole?scope:null;
