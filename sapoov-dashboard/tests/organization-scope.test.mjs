@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveOrganizationScope, intersectOrganizationScopes } from '../src/index.js';
+import { resolveOrganizationScope, intersectOrganizationScopes, filterCsvToSourceIds, filterJsonToSourceIds } from '../src/index.js';
 
 const units = [
   { id: 'umbrella', parent_id: null, unit_type: 'koepel', name: 'Koepel' },
@@ -71,4 +71,35 @@ test('koepelbinding omvat alle besturen en scholen binnen de koepel', () => {
 test('superadmin kan alle organisatie-eenheden openen', () => {
   const scope = resolveOrganizationScope(units, [], 'umbrella', true);
   assert.equal(scope.unitIds.length, units.length);
+});
+
+test('CSV source filtering keeps only authorized institution numbers', () => {
+  const csv = 'NUMMER_INSTELLING,NAAM_INSTELLING\\r\\n1001,School A\\r\\n2002,School B\\r\\n';
+  const filtered = filterCsvToSourceIds(csv, ['1001']);
+  assert.ok(filtered);
+  assert.equal(filtered.rows, 1);
+  assert.match(filtered.csv, /School A/);
+  assert.doesNotMatch(filtered.csv, /School B/);
+});
+
+test('CSV filtering fails closed when there is no recognizable institution key', () => {
+  assert.equal(filterCsvToSourceIds('NAAM,GEMEENTE\\r\\nSchool A,Ninove\\r\\n', ['1001']), null);
+});
+
+test('JSON filtering removes unassigned schools even in nested envelopes', () => {
+  const state = { matched: 0 };
+  const payload = {
+    total: 2,
+    results: [
+      { school: { instellingsnummer: '1001', naam: 'School A' }, label: 'private label A' },
+      { school: { instellingsnummer: '2002', naam: 'School B' }, label: 'private label B' }
+    ],
+    schoolNames: ['School A', 'School B']
+  };
+  const filtered = filterJsonToSourceIds(payload, ['1001'], state);
+  assert.equal(state.matched, 1);
+  assert.equal(filtered.results.length, 1);
+  assert.equal(filtered.results[0].school.naam, 'School A');
+  assert.equal('label' in filtered.results[0], false);
+  assert.equal('schoolNames' in filtered, false);
 });
