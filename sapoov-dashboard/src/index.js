@@ -165,6 +165,32 @@ export function validateImportedDataset(rows) {
   }
   return {ok:errors.length===0,headers,rowCount:rows.length,errors};
 }
+export function resolveImportedRowUnits(rows, headers, mappings, allowedUnitIds, fallbackUnitId) {
+  const normalize=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  const normalizedHeaders=headers.map(normalize);
+  const internalKeyIndex=normalizedHeaders.findIndex(key=>['organizationunitid','organisatieeenheidid','sapoovorganisatieid'].includes(key));
+  const externalKeyIndex=normalizedHeaders.findIndex(key=>['nummerinstelling','instellingsnummer','instellingnummer','schoolnummer','instellingscode','instellingid','nummeronderwijsinstelling'].some(candidate=>key===candidate||key.includes(candidate)));
+  const allowed=new Set(allowedUnitIds.map(String));
+  if(internalKeyIndex>=0){
+    const units=rows.map(row=>String(row[headers[internalKeyIndex]]??'').trim());
+    if(units.some(unit=>!unit||!allowed.has(unit)))return {ok:false,errors:['De CSV bevat organisatie-eenheden buiten je toegestane gegevensbereik.']};
+    return {ok:true,organizationUnitIds:units,keyType:'internal'};
+  }
+  if(externalKeyIndex>=0){
+    const bySource=new Map();
+    for(const mapping of mappings||[]){
+      const sourceId=String(mapping.source_id??'').trim(),unitId=String(mapping.organization_unit_id??'').trim();
+      if(!sourceId||!unitId)continue;
+      if(bySource.has(sourceId)&&bySource.get(sourceId)!==unitId)return {ok:false,errors:['Een bron-ID is via meerdere bronsystemen aan verschillende organisatie-eenheden gekoppeld. De import is daardoor niet eenduidig.']};
+      bySource.set(sourceId,unitId);
+    }
+    const units=rows.map(row=>bySource.get(String(row[headers[externalKeyIndex]]??'').trim())||'');
+    if(units.some(unit=>!unit||!allowed.has(unit)))return {ok:false,errors:['De CSV bevat instellingsnummers buiten je toegestane gegevensbereik of er ontbreken officiële bronkoppelingen.']};
+    return {ok:true,organizationUnitIds:units,keyType:'official-institution-number'};
+  }
+  if(!fallbackUnitId||!allowed.has(String(fallbackUnitId)))return {ok:false,errors:['Deze CSV bevat geen herkenbare organisatiekolom. Selecteer één afzonderlijke school of campus voordat je een bestand zonder organisatie-ID importeert.']};
+  return {ok:true,organizationUnitIds:rows.map(()=>String(fallbackUnitId)),keyType:'single-context'};
+}
 export function filterCsvToSourceIds(input, allowedIds) {
   if(!allowedIds.length)return null;
   const rows=parseCsvRows(input);
@@ -391,26 +417,21 @@ export default {
       const rootUnit=await env.DB.prepare("SELECT unit_type FROM organization_units WHERE id=? AND active=1").bind(ownerUnitId).first();
       const levelRank={locatie:0,school:1,schoolbestuur:2,koepel:3},unitRank={locatie:0,school:1,schoolbestuur:2,koepel:3};
       if(!rootUnit||levelRank[level]>unitRank[rootUnit.unit_type])return json({error:'Je kunt geen dataset op een hoger organisatieniveau importeren dan je eigen gegevensbereik.'},403);
-      const normalizeHeader=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]/g,'');
-      const normalizedHeaders=headers.map(normalizeHeader);
-      const internalKeyIndex=normalizedHeaders.findIndex(key=>['organizationunitid','organisatieeenheidid','sapoovorganisatieid'].includes(key));
-      const externalKeyIndex=normalizedHeaders.findIndex(key=>['nummerinstelling','instellingsnummer','instellingnummer','schoolnummer','instellingscode','instellingid','nummeronderwijsinstelling'].some(candidate=>key===candidate||key.includes(candidate)));
-      if(internalKeyIndex>=0){
-        const allowedUnits=new Set(scope.unitIds);
-        if(rows.some(row=>!allowedUnits.has(String(row[headers[internalKeyIndex]]??'').trim())))return json({error:'De CSV bevat organisatie-eenheden buiten je toegestane gegevensbereik.'},403);
-      }else if(externalKeyIndex>=0){
-        const mappings=(await Promise.all(['agodi','dataloep','onderwijs'].map(system=>sourceIdsForScope(env.DB,scope,system)))).flat();
-        const allowedSources=new Set(mappings);
-        if(!allowedSources.size||rows.some(row=>!allowedSources.has(String(row[headers[externalKeyIndex]]??'').trim())))return json({error:'De CSV bevat instellingsnummers buiten je toegestane gegevensbereik of er ontbreken officiële bronkoppelingen.'},403);
-      }else if(scope.roots.length!==1){
-        return json({error:'Deze CSV bevat geen herkenbare organisatiekolom. Selecteer één afzonderlijke school of campus voordat je een bestand zonder organisatie-ID importeert.'},409);
-      }else if(['schoolbestuur','koepel'].includes(rootUnit.unit_type)){
-        return json({error:'Voor imports op bestuurs- of koepelniveau is een officiële instellingsnummerkolom verplicht, zodat scholen buiten je bereik worden uitgesloten.'},400);
+      let sourceMappings=[];
+      const hasOrganizationKey=headers.some(header=>['organizationunitid','organisatieeenheidid','sapoovorganisatieid','nummerinstelling','instellingsnummer','instellingnummer','schoolnummer','instellingscode','instellingid','nummeronderwijsinstelling'].some(key=>normalizeHeader(header).includes(key)));
+      if(!hasOrganizationKey&&['schoolbestuur','koepel'].includes(rootUnit.unit_type))return json({error:'Voor imports op bestuurs- of koepelniveau is een officiële instellingsnummerkolom verplicht, zodat scholen buiten je bereik worden uitgesloten.'},400);
+      const externalKey=headers.some(header=>['nummerinstelling','instellingsnummer','instellingnummer','schoolnummer','instellingscode','instellingid','nummeronderwijsinstelling'].some(key=>normalizeHeader(header)===key||normalizeHeader(header).includes(key)));
+      if(externalKey){
+        const result=await env.DB.prepare("SELECT organization_unit_id,source_id FROM organization_unit_source_ids WHERE active=1 AND source_system IN ('agodi','dataloep','onderwijs') AND organization_unit_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(scope.unitIds)).all();
+        sourceMappings=result.results||[];
       }
+      const rowMapping=resolveImportedRowUnits(rows,headers,sourceMappings,scope.unitIds,scope.roots.length===1?ownerUnitId:'');
+      if(!rowMapping.ok)return json({error:rowMapping.errors.join(' ')},403);
+      const rowOrganizationIds=rowMapping.organizationUnitIds;
       const datasetId=id();
       await env.DB.prepare("INSERT INTO datawijsheid_datasets(id,name,description,domain,source_name,period_label,owner_unit_id,aggregation_level,schema_json,row_count,quality_status,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)")
         .bind(datasetId,name,'Geïmporteerd CSV-bestand',domain,'SAPOV-import',period,ownerUnitId,level,JSON.stringify(headers),rows.length,'pending',user.id).run();
-      const statements=rows.map(row=>env.DB.prepare("INSERT INTO datawijsheid_rows(id,dataset_id,organization_unit_id,period_key,row_json) VALUES(?,?,?,?,?)").bind(id(),datasetId,ownerUnitId,period,JSON.stringify(row)));
+      const statements=rows.map((row,index)=>env.DB.prepare("INSERT INTO datawijsheid_rows(id,dataset_id,organization_unit_id,period_key,row_json) VALUES(?,?,?,?,?)").bind(id(),datasetId,rowOrganizationIds[index],period,JSON.stringify(row)));
       for(let offset=0;offset<statements.length;offset+=100)await env.DB.batch(statements.slice(offset,offset+100));
       await audit(env.DB,user,'data.dataset.import','datawijsheid_dataset',datasetId,{name,domain,period,aggregationLevel:level,rowCount:rows.length,qualityStatus:'pending'});
       return json({id:datasetId,name,row_count:rows.length,owner_unit_id:ownerUnitId,quality_status:'pending',validation:{status:'structure_checked',message:'Structuurcontrole geslaagd. Inhoudelijke validatie is nog vereist vóór beleidsmatig gebruik.'}},201);
