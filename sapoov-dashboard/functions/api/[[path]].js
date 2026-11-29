@@ -24,6 +24,7 @@ export async function onRequest(context) {
     path.startsWith("/api/admin/") ||
     path.startsWith("/api/access/") ||
     path.startsWith("/api/datawijsheid/") ||
+    path.startsWith("/api/drukkerij/") ||
     (datawijsheidPage && path === "/api/me");
 
   if (centralIdentityApi) {

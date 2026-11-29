@@ -358,6 +358,210 @@ export default {
       });
     }
 
+
+    // Drukkerij: all data access is scoped through the central SAPOV organization and role model.
+    if (path.startsWith('/api/drukkerij')) {
+      const printUnits=(await env.DB.prepare("SELECT id,parent_id,unit_type,name FROM organization_units WHERE active=1").all()).results||[];
+      const getPrintScope=async unitId=>resolveApplicationScope(env.DB,user.id,'drukkerij',unitId,superadmin);
+      const hasPrintPermission=(scope,permission,campusUnitId=null)=>{
+        if(superadmin)return true;
+        return (scope?.roles||[]).some(role=>{
+          const granted=role.permissions.includes('*')||role.permissions.includes(permission);
+          return granted&&(!campusUnitId||isUnitWithin(printUnits,campusUnitId,role.organization_unit_id));
+        });
+      };
+      const allowedCampuses=async scope=>{
+        if(!scope?.unitIds?.length)return [];
+        const rows=await env.DB.prepare("SELECT id,code,name,organization_unit_id FROM campuses WHERE active=1 AND organization_unit_id IN (SELECT value FROM json_each(?)) ORDER BY name")
+          .bind(JSON.stringify(scope.unitIds)).all();
+        return rows.results||[];
+      };
+      const campusFor=async(scope,campusId)=>{
+        const campuses=await allowedCampuses(scope);
+        return campuses.find(c=>c.id===campusId)||null;
+      };
+      const jobQuery=`SELECT j.*,u.email AS user_email,u.display_name AS user_name,
+          c.class_code,c.display_name AS class_name,ca.name AS campus_name,ca.code AS campus_code,
+          sy.label AS school_year_label
+        FROM print_jobs j JOIN users u ON u.id=j.user_id
+        JOIN classes c ON c.id=j.class_id JOIN campuses ca ON ca.id=j.campus_id
+        JOIN school_years sy ON sy.id=j.school_year_id`;
+      const recordPrintEvent=async(jobId,event,details={})=>{
+        await env.DB.prepare("INSERT INTO print_job_events(id,job_id,actor_user_id,actor_email,event,details_json) VALUES(?,?,?,?,?,?)")
+          .bind(id(),jobId,user.id,identity.email,event,JSON.stringify(details)).run();
+        await audit(env.DB,user,'drukkerij.'+event,'print_job',jobId,details);
+      };
+
+      if(method==='GET'&&path==='/api/drukkerij/init'){
+        const unitId=url.searchParams.get('organizationUnitId')||'';
+        const scope=await getPrintScope(unitId);
+        if(!scope)return json({error:'Je hebt geen toegang tot de Drukkerij binnen deze organisatiecontext.'},403);
+        const campuses=await allowedCampuses(scope);
+        const pref=await env.DB.prepare("SELECT last_campus_id FROM print_user_preferences WHERE user_id=?").bind(user.id).first();
+        const requestedCampus=url.searchParams.get('campusId')||'';
+        const selectedCampus=(campuses.find(c=>c.id===requestedCampus)||
+          campuses.find(c=>c.id===pref?.last_campus_id)||campuses[0]||null);
+        const [years,classes]=await Promise.all([
+          env.DB.prepare("SELECT id,label,start_date,end_date FROM school_years ORDER BY start_date DESC").all(),
+          env.DB.prepare(`SELECT c.id,c.class_code,c.display_name,c.school_year_id,c.campus_id,ca.name AS campus_name,
+              sy.label AS school_year_label,
+              COALESCE(pc.pupil_count,(SELECT COUNT(*) FROM student_enrolments se WHERE se.class_id=c.id AND se.status='active')) AS pupil_count,
+              CASE WHEN pc.class_id IS NOT NULL THEN 'manual' ELSE 'enrolments' END AS pupil_count_source
+            FROM classes c JOIN campuses ca ON ca.id=c.campus_id JOIN school_years sy ON sy.id=c.school_year_id
+            LEFT JOIN print_class_counts pc ON pc.class_id=c.id
+            WHERE c.active=1 AND c.campus_id IN (SELECT value FROM json_each(?))
+            ORDER BY sy.start_date DESC,ca.name,c.class_code`).bind(JSON.stringify(campuses.map(c=>c.id))).all()
+        ]);
+        const permissions=[...new Set((scope.roles||[]).flatMap(r=>r.permissions))];
+        const queueCampusIds=campuses.filter(c=>hasPrintPermission(scope,'print.queue',c.organization_unit_id)).map(c=>c.id);
+        return json({user:{id:user.id,email:user.email,display_name:user.display_name},organizationUnit:scope.selectedUnit,
+          campuses,selectedCampusId:selectedCampus?.id||null,lastCampusId:pref?.last_campus_id||null,
+          schoolYears:years.results||[],classes:classes.results||[],permissions,queueCampusIds,superadmin,
+          countsAvailable:(classes.results||[]).some(c=>Number(c.pupil_count)>0)});
+      }
+
+      if(method==='POST'&&path==='/api/drukkerij/preference'){
+        const b=await bodyJson(request),scope=await getPrintScope(String(b?.organizationUnitId||''));
+        if(!scope)return json({error:'Geen toegang tot deze organisatiecontext.'},403);
+        const campus=await campusFor(scope,String(b?.campusId||''));
+        if(!campus)return json({error:'Deze drukkerij behoort niet tot je toegankelijke campussen.'},403);
+        await env.DB.prepare("INSERT INTO print_user_preferences(user_id,last_campus_id,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET last_campus_id=excluded.last_campus_id,updated_at=CURRENT_TIMESTAMP")
+          .bind(user.id,campus.id).run();
+        return json({ok:true,lastCampusId:campus.id});
+      }
+
+      if(method==='POST'&&path==='/api/drukkerij/jobs'){
+        if(!env.PRINT_FILES)return json({error:'De beveiligde bestandsopslag is niet beschikbaar.'},503);
+        let form;try{form=await request.formData();}catch{return json({error:'De aanvraag bevat geen geldig formulier.'},400);}
+        const unitId=String(form.get('organizationUnitId')||''),scope=await getPrintScope(unitId);
+        if(!scope)return json({error:'Geen toegang tot deze organisatiecontext.'},403);
+        const campus=await campusFor(scope,String(form.get('campusId')||''));
+        if(!campus||!hasPrintPermission(scope,'print.request',campus.organization_unit_id))return json({error:'Je hebt geen aanvraagrechten voor deze campus.'},403);
+        const classId=String(form.get('classId')||'');
+        const classRow=await env.DB.prepare(`SELECT c.*,sy.label AS school_year_label,
+            COALESCE(pc.pupil_count,(SELECT COUNT(*) FROM student_enrolments se WHERE se.class_id=c.id AND se.status='active')) AS pupil_count
+          FROM classes c JOIN school_years sy ON sy.id=c.school_year_id
+          LEFT JOIN print_class_counts pc ON pc.class_id=c.id
+          WHERE c.id=? AND c.campus_id=? AND c.active=1`).bind(classId,campus.id).first();
+        if(!classRow)return json({error:'De gekozen klas hoort niet bij deze campus of is niet actief.'},400);
+        const printType=String(form.get('printType')||''),colorMode=String(form.get('colorMode')||'zwartwit'),otherDescription=String(form.get('otherDescription')||'').trim();
+        if(!['toets','examen','cursus','taak','andere'].includes(printType))return json({error:'Kies een geldig type drukwerk.'},400);
+        if(printType==='andere'&&!otherDescription)return json({error:'Geef een omschrijving voor het type Andere.'},400);
+        if(!['zwartwit','kleur'].includes(colorMode))return json({error:'Kies zwart-wit of kleur.'},400);
+        const colorMotivation=String(form.get('colorMotivation')||'').trim();
+        if(colorMode==='kleur'&&!colorMotivation)return json({error:'Een motivatie is verplicht voor afdrukken in kleur.'},400);
+        if(colorMotivation.length>1500)return json({error:'De kleurmotivatie mag maximaal 1.500 tekens bevatten.'},400);
+        const desiredDate=String(form.get('desiredDate')||'').trim()||null;
+        if(desiredDate){const parsedDate=new Date(desiredDate+'T00:00:00Z');if(Number.isNaN(parsedDate.getTime())||parsedDate.toISOString().slice(0,10)!==desiredDate)return json({error:'De gewenste datum is ongeldig.'},400);}
+        const teacherCopies=form.get('teacherCopies')==='true';
+        const teacherCopiesCount=teacherCopies?Math.max(1,Math.min(100,Number(form.get('teacherCopiesCount')||1))):0;
+        const copies=Number(form.get('copies'));
+        if(!Number.isInteger(copies)||copies<1||copies>5000)return json({error:'Het totaal aantal exemplaren moet tussen 1 en 5.000 liggen.'},400);
+        const file=form.get('file');
+        if(!file||typeof file.arrayBuffer!=='function'||file.size<5)return json({error:'Voeg een PDF-bestand toe.'},400);
+        if(file.size>20*1024*1024)return json({error:'Een PDF-bestand mag maximaal 20 MB groot zijn.'},413);
+        const bytes=new Uint8Array(await file.arrayBuffer());
+        if(new TextDecoder().decode(bytes.slice(0,5))!=='%PDF-')return json({error:'Het bestand is geen geldige PDF.'},415);
+        const jobId=id(),safeName=String(file.name||'drukwerk.pdf').replace(/[^a-zA-Z0-9._ -]/g,'_').slice(0,180)||'drukwerk.pdf';
+        const fileKey='jobs/'+jobId+'/'+crypto.randomUUID()+'.pdf';
+        try{
+          await env.PRINT_FILES.put(fileKey,bytes,{httpMetadata:{contentType:'application/pdf'},customMetadata:{jobId,uploadedBy:user.id,originalFilename:safeName}});
+          await env.DB.prepare(`INSERT INTO print_jobs
+            (id,user_id,organization_unit_id,campus_id,school_year_id,class_id,class_code_snapshot,pupil_count,copies,print_type,other_description,color_mode,color_motivation,no_punch,teacher_copies,teacher_copies_count,desired_date,original_filename,file_key,file_size,status)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'submitted')`)
+            .bind(jobId,user.id,campus.organization_unit_id,campus.id,classRow.school_year_id,classRow.id,classRow.class_code,
+              Number(classRow.pupil_count)||0,copies,printType,otherDescription,colorMode,colorMotivation,form.get('noPunch')==='true'?1:0,
+              teacherCopies?1:0,teacherCopiesCount,desiredDate,safeName,fileKey,file.size).run();
+          await recordPrintEvent(jobId,'submitted',{campus:campus.name,classCode:classRow.class_code,copies,printType,colorMode,desiredDate});
+        }catch(error){try{await env.PRINT_FILES.delete(fileKey);}catch{} throw error;}
+        return json({ok:true,id:jobId,message:'Je drukwerkopdracht is ingediend.'},201);
+      }
+
+      if(method==='GET'&&path==='/api/drukkerij/jobs'){
+        const unitId=url.searchParams.get('organizationUnitId')||'',scope=await getPrintScope(unitId);
+        if(!scope)return json({error:'Geen toegang tot deze organisatiecontext.'},403);
+        const view=url.searchParams.get('view')||'mine',campusId=url.searchParams.get('campusId')||'';
+        const campuses=await allowedCampuses(scope),campusIds=campuses.map(c=>c.id);
+        let where=[],binds=[];
+        if(view==='mine'){where.push('j.user_id=?');binds.push(user.id);}
+        else if(view==='queue'){
+          const campus=await campusFor(scope,campusId);
+          if(!campus||!hasPrintPermission(scope,'print.queue',campus.organization_unit_id))return json({error:'Je hebt geen drukkerijrechten voor deze campus.'},403);
+          where.push('j.campus_id=?');binds.push(campus.id);
+        }else if(view==='all'){
+          if(!hasPrintPermission(scope,'print.read_all'))return json({error:'Je hebt geen leidinggevende rechten.'},403);
+          where.push('j.campus_id IN (SELECT value FROM json_each(?))');binds.push(JSON.stringify(campusIds));
+        }else return json({error:'Ongeldige weergave.'},400);
+        if(!campusIds.length)return json({jobs:[]});
+        if(view==='mine'||view==='all'){where.push('j.campus_id IN (SELECT value FROM json_each(?))');binds.push(JSON.stringify(campusIds));}
+        if(view==='all'){
+          const year=url.searchParams.get('schoolYearId')||'',type=url.searchParams.get('type')||'',classFilter=url.searchParams.get('classId')||'',userFilter=url.searchParams.get('userId')||'';
+          if(year){where.push('j.school_year_id=?');binds.push(year);}
+          if(type){where.push('j.print_type=?');binds.push(type);}
+          if(classFilter){where.push('j.class_id=?');binds.push(classFilter);}
+          if(userFilter){where.push('j.user_id=?');binds.push(userFilter);}
+        }
+        const sql=jobQuery+' WHERE '+where.join(' AND ')+' ORDER BY CASE WHEN j.desired_date IS NULL OR j.desired_date<=date(\'now\') THEN 0 ELSE 1 END,COALESCE(j.desired_date,date(\'now\')),j.submitted_at';
+        const result=await env.DB.prepare(sql).bind(...binds).all();
+        return json({jobs:result.results||[]});
+      }
+
+      const filePrefix='/api/drukkerij/files/';
+      const fileId=path.startsWith(filePrefix)?path.slice(filePrefix.length):'';
+      if(method==='GET'&&fileId&&!fileId.includes('/')){
+        const scope=await getPrintScope(url.searchParams.get('organizationUnitId')||'');
+        if(!scope)return json({error:'Geen toegang tot deze organisatiecontext.'},403);
+        const job=await env.DB.prepare('SELECT * FROM print_jobs WHERE id=?').bind(fileId).first();
+        if(!job)return json({error:'Drukwerkopdracht niet gevonden.'},404);
+        const campus=await campusFor(scope,job.campus_id);
+        const own=Boolean(campus)&&job.user_id===user.id&&hasPrintPermission(scope,'print.file.read_own');
+        const campusAccess=campus&&hasPrintPermission(scope,'print.file.read_campus',campus.organization_unit_id);
+        const allAccess=Boolean(campus)&&hasPrintPermission(scope,'print.file.read_all');
+        if(!own&&!campusAccess&&!allAccess)return json({error:'Je mag dit bestand niet openen.'},403);
+        const object=await env.PRINT_FILES?.get(job.file_key);
+        if(!object)return json({error:'Het oorspronkelijke PDF-bestand is niet beschikbaar.'},404);
+        const asciiName=job.original_filename.replace(/[^a-zA-Z0-9._ -]/g,'_');
+        await recordPrintEvent(job.id,'file.opened',{filename:job.original_filename});
+        return new Response(object.body,{headers:{'content-type':'application/pdf','content-disposition':`inline; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(job.original_filename)}`,'cache-control':'private, no-store','x-content-type-options':'nosniff'}});
+      }
+
+      const statusPrefix='/api/drukkerij/jobs/',statusSuffix='/status';
+      const statusId=path.startsWith(statusPrefix)&&path.endsWith(statusSuffix)?path.slice(statusPrefix.length,-statusSuffix.length):'';
+      if(method==='PATCH'&&statusId&&!statusId.includes('/')){
+        const b=await bodyJson(request),scope=await getPrintScope(String(b?.organizationUnitId||url.searchParams.get('organizationUnitId')||''));
+        if(!scope)return json({error:'Geen toegang tot deze organisatiecontext.'},403);
+        const job=await env.DB.prepare('SELECT * FROM print_jobs WHERE id=?').bind(statusId).first();
+        if(!job)return json({error:'Drukwerkopdracht niet gevonden.'},404);
+        const campus=await campusFor(scope,job.campus_id);
+        if(!campus||!hasPrintPermission(scope,'print.status.update',campus.organization_unit_id))return json({error:'Alleen de toegewezen drukkerij kan de status aanpassen.'},403);
+        const next=String(b?.status||'');
+        if(!['in_progress','printed'].includes(next))return json({error:'Ongeldige statusovergang.'},400);
+        if(job.status==='printed')return json({error:'Deze opdracht is al als gedrukt geregistreerd.'},409);
+        await env.DB.prepare("UPDATE print_jobs SET status=?,updated_at=CURRENT_TIMESTAMP,printed_at=CASE WHEN ?='printed' THEN CURRENT_TIMESTAMP ELSE printed_at END,printed_by_user_id=CASE WHEN ?='printed' THEN ? ELSE printed_by_user_id END WHERE id=?")
+          .bind(next,next,next,user.id,job.id).run();
+        await recordPrintEvent(job.id,next,{previousStatus:job.status,campus:campus.name});
+        return json({ok:true,status:next});
+      }
+
+      const countPrefix='/api/drukkerij/classes/',countSuffix='/count';
+      const countId=path.startsWith(countPrefix)&&path.endsWith(countSuffix)?path.slice(countPrefix.length,-countSuffix.length):'';
+      if(method==='PATCH'&&countId&&!countId.includes('/')){
+        const b=await bodyJson(request),scope=await getPrintScope(String(b?.organizationUnitId||url.searchParams.get('organizationUnitId')||''));
+        if(!scope||!hasPrintPermission(scope,'print.manage_class_counts'))return json({error:'Je hebt geen rechten om klasgroottes te beheren.'},403);
+        const count=Number(b?.pupilCount);
+        if(!Number.isInteger(count)||count<0||count>500)return json({error:'Het aantal leerlingen moet tussen 0 en 500 liggen.'},400);
+        const classRow=await env.DB.prepare("SELECT c.id,c.campus_id,ca.organization_unit_id FROM classes c JOIN campuses ca ON ca.id=c.campus_id WHERE c.id=? AND c.active=1")
+          .bind(decodeURIComponent(countId)).first();
+        if(!classRow||!scope.unitIds.includes(classRow.organization_unit_id))return json({error:'Deze klas valt buiten je organisatiebereik.'},403);
+        await env.DB.prepare("INSERT INTO print_class_counts(class_id,pupil_count,source,updated_by,updated_at) VALUES(?,?,'manual',?,CURRENT_TIMESTAMP) ON CONFLICT(class_id) DO UPDATE SET pupil_count=excluded.pupil_count,source='manual',updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP")
+          .bind(classRow.id,count,user.id).run();
+        await audit(env.DB,user,'drukkerij.class_count.update','class',classRow.id,{pupilCount:count});
+        return json({ok:true,pupilCount:count});
+      }
+
+      return json({error:'Onbekende Drukkerij-API.'},404);
+    }
+
     if (method==='GET' && path==='/api/datawijsheid/omkadering') {
       const unitId=url.searchParams.get('organizationUnitId')||'';
       const scope=await resolveApplicationScope(env.DB,user.id,'datawijsheid',unitId,superadmin);
