@@ -373,7 +373,7 @@ export default {
       const dataset=await env.DB.prepare(`SELECT d.id,d.name,d.domain,d.period_label,d.aggregation_level,d.schema_json,d.quality_status
         FROM datawijsheid_datasets d WHERE d.id=? AND d.owner_unit_id IN (SELECT value FROM json_each(?))`).bind(datasetId,allowedJson).first();
       if(!dataset)return json({error:'Dataset niet gevonden binnen je gegevensbereik.'},404);
-      const siblings=await env.DB.prepare(`SELECT d.id,d.schema_json FROM datawijsheid_datasets d
+      const siblings=await env.DB.prepare(`SELECT d.id,d.schema_json,d.quality_status FROM datawijsheid_datasets d
         WHERE d.owner_unit_id IN (SELECT value FROM json_each(?)) AND d.name=? AND d.domain=? AND d.period_label=? AND d.aggregation_level=?`)
         .bind(allowedJson,dataset.name,dataset.domain,dataset.period_label,dataset.aggregation_level).all();
       const schemas=[...new Set((siblings.results||[]).map(row=>row.schema_json))];
@@ -386,7 +386,8 @@ export default {
           AND d.name=? AND d.domain=? AND d.period_label=? AND d.aggregation_level=?
         ORDER BY u.name LIMIT 20000`).bind(allowedJson,allowedJson,dataset.name,dataset.domain,dataset.period_label,dataset.aggregation_level).all();
       const rows=(result.results||[]).map(item=>({...JSON.parse(item.row_json),__organization:item.organization_name||'Onbekend'}));
-      return json({dataset:{id:dataset.id,name:dataset.name,quality_status:dataset.quality_status,combined_datasets:(siblings.results||[]).length},headers:JSON.parse(dataset.schema_json||'[]'),rows,scopeRoots:scope.roots});
+      const combinedQuality=(siblings.results||[]).every(row=>row.quality_status==='validated')?'validated':'pending';
+      return json({dataset:{id:dataset.id,name:dataset.name,quality_status:combinedQuality,combined_datasets:(siblings.results||[]).length},headers:JSON.parse(dataset.schema_json||'[]'),rows,scopeRoots:scope.roots});
     }
 
     if (path==='/api/datawijsheid/datasets' && method==='GET') {
@@ -394,7 +395,7 @@ export default {
       const scope=await resolveApplicationScope(env.DB,user.id,'datawijsheid',unitId,superadmin);
       if(!scope)return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
       const result=await env.DB.prepare(`SELECT MIN(d.id) AS id,d.name,d.description,d.domain,d.source_name,d.period_label,d.aggregation_level,SUM(d.row_count) AS row_count,COUNT(*) AS contributing_datasets,
-        MAX(d.quality_status) AS quality_status,MAX(d.created_at) AS created_at,GROUP_CONCAT(DISTINCT u.name) AS owner_name
+        CASE WHEN SUM(CASE WHEN d.quality_status='validated' THEN 0 ELSE 1 END)>0 THEN 'pending' ELSE 'validated' END AS quality_status,MAX(d.created_at) AS created_at,GROUP_CONCAT(DISTINCT u.name) AS owner_name
         FROM datawijsheid_datasets d LEFT JOIN organization_units u ON u.id=d.owner_unit_id
         WHERE d.owner_unit_id IN (SELECT value FROM json_each(?))
         GROUP BY d.name,d.domain,d.period_label,d.aggregation_level ORDER BY MAX(d.created_at) DESC`).bind(JSON.stringify(scope.unitIds)).all();
