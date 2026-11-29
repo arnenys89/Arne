@@ -113,8 +113,9 @@ async function resolveApplicationScope(db,userId,applicationId,selectedUnitId,su
   const applicationScope=resolveOrganizationScope(units,appAnchors,selectedUnitId,superadmin);
   const scope=intersectOrganizationScopes(units,membershipScope,applicationScope);
   if(!scope)return null;
-  const hasRole=superadmin||roleRows.results.some(row=>Number(row.enabled)===1&&Number(row.scope_verified)===1&&scope.roots.some(root=>relatedToAnchor(units,root,row.organization_unit_id)));
-  return hasRole?scope:null;
+  const roles=superadmin?[]:roleRows.results.filter(row=>Number(row.enabled)===1&&Number(row.scope_verified)===1&&scope.roots.some(root=>relatedToAnchor(units,root,row.organization_unit_id)))
+    .map(row=>({id:row.role_id,organization_unit_id:row.organization_unit_id,permissions:JSON.parse(row.permissions_json||'[]')}));
+  return superadmin||roles.length?{...scope,roles}:null;
 }
 async function sourceIdsForScope(db, scope, sourceSystem='onderwijs') {
   if(!scope?.unitIds?.length)return [];
@@ -341,6 +342,7 @@ export default {
       const requestedUnitId=String(data?.organizationUnitId||'');
       const scope=await resolveApplicationScope(env.DB,user.id,'datawijsheid',requestedUnitId,superadmin);
       if(!scope)return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
+      if(!superadmin&&!scope.roles.some(role=>role.permissions.includes('*')||role.permissions.includes('data.import')))return json({error:'Je hebt wel leesrechten, maar geen recht om datasets te importeren.'},403);
       if(scope.roots.length!==1)return json({error:'Kies eerst één concrete school of campus om een eigen dataset te importeren. Je hebt meerdere afzonderlijke gegevensbereiken.'},409);
       const ownerUnitId=scope.roots[0];
       const name=String(data?.name||'').trim(),domain=String(data?.domain||'Algemeen'),period=String(data?.period_label||'').trim(),level=String(data?.aggregation_level||'locatie');
