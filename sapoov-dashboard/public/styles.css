@@ -100,3 +100,5 @@ html,body{height:100%;overflow:hidden}
 .source-mapping-panel td small{display:block;color:#777;font-size:10px;margin-top:3px}
 @media(max-width:1100px){.source-mapping-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.source-mapping-form{grid-template-columns:1fr}.source-mapping-panel{padding:14px}}
+
+.matrix-unverified{display:block;color:#9a6b00;font-size:8px;line-height:1;margin-top:3px;font-weight:700;text-transform:uppercase}
