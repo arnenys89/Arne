@@ -12,6 +12,8 @@ async function init(){
   $('dw-message').classList.toggle('error',!chosen);
   document.querySelectorAll('.dw-api-load').forEach(button=>button.addEventListener('click',()=>loadApiSource(button.dataset.source)));
   $('dw-refresh-sources').addEventListener('click',()=>{ $('dw-api-results').innerHTML='<p class="dw-empty">Kies een bron om de meest recente gegevens op te halen.</p>'; $('dw-api-status').textContent='Klaar';});
+  $('dw-upload-submit').addEventListener('click',()=>importDataset().catch(error=>{$('dw-upload-status').textContent=error.message;}));
+  $('dw-level').addEventListener('change',loadSavedDatasets);loadSavedDatasets();
  }catch(e){$('dw-message').textContent=e.message;$('dw-message').classList.add('error');}
 }
 function unwrapApiPayload(payload){
@@ -36,6 +38,42 @@ function loadApiSource(source){
   const html='<div class="dw-table-wrap"><table class="dw-data-table"><thead><tr>'+keys.map(k=>'<th>'+esc(k)+'</th>').join('')+'</tr></thead><tbody>'+rows.slice(0,50).map(row=>'<tr>'+keys.map(k=>'<td>'+esc(typeof row[k]==='object'?JSON.stringify(row[k]):row[k]??'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div><p class="dw-small muted">Toont maximaal 50 van '+rows.length+' ontvangen records. Brondata wordt niet aangepast.</p>';
   $('dw-api-results').innerHTML=html;
  }).catch(error=>{$('dw-api-status').textContent='Bron niet beschikbaar';$('dw-api-results').innerHTML='<div class="dw-api-error">'+esc(error.message)+'</div>';});
+}
+async function loadSavedDatasets(){
+ const unit=$('dw-level').value;if(!unit)return;
+ try{
+  const response=await fetch('/api/datawijsheid/datasets?organizationUnitId='+encodeURIComponent(unit));
+  const data=await response.json();if(!response.ok)throw new Error(data.error||'Datasets niet beschikbaar.');
+  $('dw-saved-datasets').innerHTML=data.datasets?.length?'<div class="dw-saved-list">'+data.datasets.map(d=>'<div class="dw-saved-item"><b>'+esc(d.name)+'</b><span>'+esc(d.domain)+' · '+esc(d.period_label||'Geen periode')+'</span><small>'+Number(d.row_count||0).toLocaleString('nl-BE')+' rijen · '+esc(d.aggregation_level)+'</small></div>').join('')+'</div>':'<p class="dw-empty">Er zijn nog geen eigen datasets toegevoegd aan deze organisatiecontext.</p>';
+ }catch(error){$('dw-saved-datasets').innerHTML='<div class="dw-api-error">'+esc(error.message)+'</div>';}
+}
+function parseUploadCsv(text){
+ const rows=[];let row=[],cell='',quoted=false;
+ for(let i=0;i<text.length;i++){const ch=text[i];
+  if(ch==='"'&&quoted&&text[i+1]==='"'){cell+='"';i++;}
+  else if(ch==='"')quoted=!quoted;
+  else if(ch===','&&!quoted){row.push(cell);cell='';}
+  else if((ch==='\n'||ch==='\r')&&!quoted){if(ch==='\r'&&text[i+1]==='\n')i++;row.push(cell);if(row.some(x=>x.trim()))rows.push(row);row=[];cell='';}
+  else cell+=ch;
+ }
+ row.push(cell);if(row.some(x=>x.trim()))rows.push(row);
+ if(rows.length<2)throw new Error('Het CSV-bestand bevat geen gegevensrijen.');
+ const headers=rows.shift().map(x=>x.trim());if(headers.some(x=>!x))throw new Error('Elke kolom moet een naam hebben.');
+ if(new Set(headers).size!==headers.length)throw new Error('Dubbele kolomnamen zijn niet toegestaan.');
+ if(rows.length>5000)throw new Error('Maximaal 5.000 gegevensrijen per import.');
+ return rows.map(values=>Object.fromEntries(headers.map((key,i)=>[key,values[i]??''])));
+}
+async function importDataset(){
+ const unit=$('dw-level').value,file=$('dw-upload-file').files?.[0],name=$('dw-upload-name').value.trim();
+ if(!unit)throw new Error('Selecteer eerst een organisatiecontext.');
+ if(!name||!file)throw new Error('Vul een datasetnaam in en selecteer een CSV-bestand.');
+ if(file.size>2*1024*1024)throw new Error('Het CSV-bestand mag maximaal 2 MB groot zijn.');
+ const rows=parseUploadCsv(await file.text());
+ const payload={organizationUnitId:unit,name,domain:$('dw-upload-domain').value,period_label:$('dw-upload-period').value.trim(),aggregation_level:$('dw-upload-level').value,rows};
+ const response=await fetch('/api/datawijsheid/datasets',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+ const data=await response.json();if(!response.ok)throw new Error(data.error||'Importeren is mislukt.');
+ $('dw-upload-status').textContent=data.row_count.toLocaleString('nl-BE')+' gegevensrijen succesvol geïmporteerd.';
+ $('dw-upload-file').value='';$('dw-upload-name').value='';await loadSavedDatasets();
 }
 init();
 /* Overzicht 1: leerlingenstromen naar een geselecteerde vestigingsplaats */
