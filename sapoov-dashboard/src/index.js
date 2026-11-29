@@ -347,12 +347,27 @@ export default {
       };
       if(method==='GET'&&path==='/api/shortcuts/options'){
         if(!superadmin)return json({error:'Alleen de centrale beheerder kan gedeelde snelkoppelingen configureren.'},403);
-        const [org,usersResult,teamsResult]=await Promise.all([
-          getOrgData(),
+        const org=await getOrgData();
+        const unitId=url.searchParams.get('organizationUnitId')||'';
+        const selectedUnit=unitId?org.units.find(x=>x.id===unitId):null;
+        if(unitId&&!selectedUnit)return json({error:'Organisatie-eenheid niet gevonden.'},404);
+        const [usersResult,teamsResult,teamMemberResult,membershipResult]=await Promise.all([
           env.DB.prepare("SELECT id,email,display_name FROM users WHERE status='active' ORDER BY display_name,email").all(),
-          env.DB.prepare("SELECT t.id,t.name,t.campus,COUNT(tm.user_id) AS member_count FROM teams t LEFT JOIN team_members tm ON tm.team_id=t.id WHERE t.active=1 GROUP BY t.id ORDER BY t.name").all()
+          env.DB.prepare("SELECT t.id,t.name,t.campus FROM teams t WHERE t.active=1 ORDER BY t.name").all(),
+          env.DB.prepare("SELECT team_id,user_id FROM team_members").all(),
+          env.DB.prepare("SELECT user_id,organization_unit_id FROM user_organization_memberships WHERE enabled=1 AND scope_verified=1").all()
         ]);
-        return json({organizationUnits:org.units,users:usersResult.results||[],teams:teamsResult.results||[]});
+        const memberRows=membershipResult.results||[];
+        const userRows=(usersResult.results||[]).filter(target=>{
+          if(!selectedUnit)return true;
+          return memberRows.some(m=>m.user_id===target.id&&unitOverlap(org.units,m.organization_unit_id,selectedUnit.id));
+        });
+        const teamMembers=teamMemberResult.results||[];
+        const teams=(teamsResult.results||[]).filter(team=>{
+          if(!selectedUnit||selectedUnit.unit_type!=='school')return !selectedUnit;
+          return teamMembers.some(tm=>tm.team_id===team.id&&memberRows.some(m=>m.user_id===tm.user_id&&unitOverlap(org.units,m.organization_unit_id,selectedUnit.id)));
+        }).map(team=>({...team,member_count:teamMembers.filter(tm=>tm.team_id===team.id&&userRows.some(u=>u.id===tm.user_id)).length}));
+        return json({organizationUnits:org.units,users:userRows,teams});
       }
       if(method==='GET'&&path==='/api/shortcuts'){
         const org=await getOrgData();
