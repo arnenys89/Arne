@@ -318,6 +318,7 @@ function updateShortcutAudience(){
   const typeFilter=['person','team'].includes(audience)?'school':null;
   const options=[...$('shortcut-unit').options];
   for(const option of options){if(!option.value)continue;option.hidden=Boolean(typeFilter&&option.dataset.type!==typeFilter);}
+  const selected=$('shortcut-unit').selectedOptions[0];if(selected&&typeFilter&&selected.dataset.type!==typeFilter)$('shortcut-unit').value='';
  }
 }
 function selectedValues(select){return [...select.selectedOptions].map(option=>option.value);}
@@ -367,10 +368,9 @@ $('shortcut-audience').addEventListener('change',updateShortcutAudience);
 $('shortcut-unit').addEventListener('change',async()=>{
  if(!me?.superadmin)return;
  try{
-  const previousUsers=selectedValues($('shortcut-users')),previousExcluded=selectedValues($('shortcut-excluded-users'));
-  await loadShortcutOptions($('shortcut-unit').value);
-  for(const option of $('shortcut-users').options)option.selected=previousUsers.includes(option.value);
-  for(const option of $('shortcut-excluded-users').options)option.selected=previousExcluded.includes(option.value);
+  const selectedUnitId=$('shortcut-unit').value;
+  await loadShortcutOptions(selectedUnitId);
+  $('shortcut-unit').value=selectedUnitId;
   updateShortcutAudience();
  }catch(error){notice(error.message,true);}
 });
