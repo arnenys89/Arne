@@ -1,0 +1,21 @@
+PRAGMA foreign_keys = ON;
+
+-- Canonical source identifiers used to restrict upstream datasets to the
+-- organization subtree a user is entitled to inspect.
+CREATE TABLE IF NOT EXISTS organization_unit_source_ids (
+  organization_unit_id TEXT NOT NULL REFERENCES organization_units(id) ON DELETE CASCADE,
+  source_system TEXT NOT NULL CHECK(source_system IN ('agodi','dataloep','onderwijs')),
+  source_id TEXT NOT NULL,
+  source_label TEXT NOT NULL DEFAULT '',
+  active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+  updated_by TEXT NOT NULL DEFAULT 'system',
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (organization_unit_id,source_system,source_id),
+  UNIQUE (source_system,source_id)
+);
+CREATE INDEX IF NOT EXISTS idx_org_source_ids_lookup
+ON organization_unit_source_ids(source_system,active,organization_unit_id);
+
+-- Do not infer school-level scope from the legacy board-level grants created
+-- in migration 0006. Administrators must explicitly review and reassign those
+-- grants to the correct school, board or umbrella anchor.
