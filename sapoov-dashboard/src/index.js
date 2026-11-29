@@ -140,6 +140,31 @@ function csvCell(value) {
   const text=String(value??'');
   return /[",\r\n]/.test(text)?'"'+text.replace(/"/g,'""')+'"':text;
 }
+export function validateImportedDataset(rows) {
+  const errors=[];
+  if(!Array.isArray(rows)||rows.length===0) return {ok:false,headers:[],rowCount:0,errors:['De dataset bevat geen gegevensrijen.']};
+  if(rows.length>5000) errors.push('Maximaal 5.000 gegevensrijen per import.');
+  if(!rows[0]||typeof rows[0]!=='object'||Array.isArray(rows[0])) return {ok:false,headers:[],rowCount:rows.length,errors:['De eerste gegevensrij heeft geen geldige kolomstructuur.']};
+  const headers=Object.keys(rows[0]);
+  if(!headers.length||headers.length>80) errors.push('Een dataset moet 1 tot 80 kolommen bevatten.');
+  const normalized=headers.map(value=>String(value??'').trim().toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-z0-9]/g,''));
+  if(headers.some(value=>!String(value??'').trim())) errors.push('Elke kolom moet een naam hebben.');
+  if(new Set(normalized).size!==normalized.length) errors.push('Kolomnamen moeten uniek zijn, ook na normalisatie.');
+  if(normalized.includes('organization')||normalized.includes('organizationunitid')) errors.push('Gebruik geen gereserveerde technische kolomnaam.');
+  const expected=[...headers].sort().join('\\u0000');
+  for(let index=0;index<rows.length;index++){
+    const row=rows[index];
+    if(!row||typeof row!=='object'||Array.isArray(row)){errors.push('Gegevensrij '+(index+1)+' heeft geen geldige structuur.');break;}
+    if(Object.keys(row).sort().join('\\u0000')!==expected){errors.push('Gegevensrij '+(index+1)+' heeft een afwijkende kolomstructuur.');break;}
+    for(const [key,value] of Object.entries(row)){
+      if(value!==null&&value!==undefined&&!['string','number','boolean'].includes(typeof value)){errors.push('Kolom '+key+' bevat een niet-ondersteund gegevenstype.');break;}
+      if(typeof value==='number'&&!Number.isFinite(value)){errors.push('Kolom '+key+' bevat een ongeldig getal.');break;}
+      if(String(value??'').length>10000){errors.push('Een cel bevat meer dan 10.000 tekens.');break;}
+    }
+    if(errors.length)break;
+  }
+  return {ok:errors.length===0,headers,rowCount:rows.length,errors};
+}
 export function filterCsvToSourceIds(input, allowedIds) {
   if(!allowedIds.length)return null;
   const rows=parseCsvRows(input);
@@ -319,7 +344,7 @@ export default {
       const scope=await resolveApplicationScope(env.DB,user.id,'datawijsheid',unitId,superadmin);
       if(!scope)return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
       const allowedJson=JSON.stringify(scope.unitIds);
-      const dataset=await env.DB.prepare(`SELECT d.id,d.name,d.domain,d.period_label,d.aggregation_level,d.schema_json
+      const dataset=await env.DB.prepare(`SELECT d.id,d.name,d.domain,d.period_label,d.aggregation_level,d.schema_json,d.quality_status
         FROM datawijsheid_datasets d WHERE d.id=? AND d.owner_unit_id IN (SELECT value FROM json_each(?))`).bind(datasetId,allowedJson).first();
       if(!dataset)return json({error:'Dataset niet gevonden binnen je gegevensbereik.'},404);
       const siblings=await env.DB.prepare(`SELECT d.id,d.schema_json FROM datawijsheid_datasets d
@@ -333,7 +358,7 @@ export default {
         WHERE d.owner_unit_id IN (SELECT value FROM json_each(?)) AND d.name=? AND d.domain=? AND d.period_label=? AND d.aggregation_level=?
         ORDER BY u.name LIMIT 20000`).bind(allowedJson,dataset.name,dataset.domain,dataset.period_label,dataset.aggregation_level).all();
       const rows=(result.results||[]).map(item=>({...JSON.parse(item.row_json),__organization:item.organization_name||'Onbekend'}));
-      return json({dataset:{id:dataset.id,name:dataset.name,combined_datasets:(siblings.results||[]).length},headers:JSON.parse(dataset.schema_json||'[]'),rows,scopeRoots:scope.roots});
+      return json({dataset:{id:dataset.id,name:dataset.name,quality_status:dataset.quality_status,combined_datasets:(siblings.results||[]).length},headers:JSON.parse(dataset.schema_json||'[]'),rows,scopeRoots:scope.roots});
     }
 
     if (path==='/api/datawijsheid/datasets' && method==='GET') {
@@ -359,9 +384,10 @@ export default {
       const name=String(data?.name||'').trim(),domain=String(data?.domain||'Algemeen'),period=String(data?.period_label||'').trim(),level=String(data?.aggregation_level||'locatie');
       const rows=Array.isArray(data?.rows)?data.rows:[];
       if(!name||!requestedUnitId||!rows.length)return json({error:'Datasetnaam, organisatiecontext en gegevensrijen zijn verplicht.'},400);
-      if(name.length>160||rows.length>5000||!['locatie','school','schoolbestuur','koepel'].includes(level))return json({error:'Ongeldige datasetgegevens. Maximaal 5.000 rijen.'},400);
-      const headers=Object.keys(rows[0]||{});
-      if(!headers.length||headers.length>80||rows.some(row=>!row||typeof row!=='object'||Array.isArray(row)))return json({error:'De CSV-structuur is ongeldig.'},400);
+      if(name.length>160||!['locatie','school','schoolbestuur','koepel'].includes(level))return json({error:'Ongeldige datasetgegevens.'},400);
+      const validation=validateImportedDataset(rows);
+      if(!validation.ok)return json({error:'De dataset voldoet niet aan de structuurcontroles.',validation},400);
+      const headers=validation.headers;
       const rootUnit=await env.DB.prepare("SELECT unit_type FROM organization_units WHERE id=? AND active=1").bind(ownerUnitId).first();
       const levelRank={locatie:0,school:1,schoolbestuur:2,koepel:3},unitRank={locatie:0,school:1,schoolbestuur:2,koepel:3};
       if(!rootUnit||levelRank[level]>unitRank[rootUnit.unit_type])return json({error:'Je kunt geen dataset op een hoger organisatieniveau importeren dan je eigen gegevensbereik.'},403);
@@ -386,8 +412,8 @@ export default {
         .bind(datasetId,name,'Geïmporteerd CSV-bestand',domain,'SAPOV-import',period,ownerUnitId,level,JSON.stringify(headers),rows.length,'pending',user.id).run();
       const statements=rows.map(row=>env.DB.prepare("INSERT INTO datawijsheid_rows(id,dataset_id,organization_unit_id,period_key,row_json) VALUES(?,?,?,?,?)").bind(id(),datasetId,ownerUnitId,period,JSON.stringify(row)));
       for(let offset=0;offset<statements.length;offset+=100)await env.DB.batch(statements.slice(offset,offset+100));
-      await env.DB.prepare("UPDATE datawijsheid_datasets SET quality_status='validated',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(datasetId).run();
-      return json({id:datasetId,name,row_count:rows.length,owner_unit_id:ownerUnitId,quality_status:'validated'},201);
+      await audit(env.DB,user,'data.dataset.import','datawijsheid_dataset',datasetId,{name,domain,period,aggregationLevel:level,rowCount:rows.length,qualityStatus:'pending'});
+      return json({id:datasetId,name,row_count:rows.length,owner_unit_id:ownerUnitId,quality_status:'pending',validation:{status:'structure_checked',message:'Structuurcontrole geslaagd. Inhoudelijke validatie is nog vereist vóór beleidsmatig gebruik.'}},201);
     }
 
     if (method==='GET' && path==='/api/datawijsheid/bron') {
