@@ -155,6 +155,33 @@ export default {
       }catch{return new Response('De verbinding met de Vlaamse onderwijsdatabron is mislukt.',{status:502});}
     }
 
+    if (path==='/api/datawijsheid/datasets' && method==='GET') {
+      const unitId=url.searchParams.get('organizationUnitId')||'';
+      const access=unitId?await env.DB.prepare("SELECT enabled FROM user_application_access_scopes WHERE user_id=? AND application_id='datawijsheid' AND organization_unit_id=?").bind(user.id,unitId).first():null;
+      if(!superadmin&&(!access||Number(access.enabled)!==1))return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
+      const result=await env.DB.prepare("SELECT id,name,description,domain,source_name,period_label,aggregation_level,row_count,quality_status,created_at FROM datawijsheid_datasets WHERE owner_unit_id=? ORDER BY created_at DESC").bind(unitId).all();
+      return json({datasets:result.results||[]});
+    }
+    if (path==='/api/datawijsheid/datasets' && method==='POST') {
+      const data=await bodyJson(request);
+      const unitId=String(data?.organizationUnitId||'');
+      const access=unitId?await env.DB.prepare("SELECT enabled FROM user_application_access_scopes WHERE user_id=? AND application_id='datawijsheid' AND organization_unit_id=?").bind(user.id,unitId).first():null;
+      if(!superadmin&&(!access||Number(access.enabled)!==1))return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
+      const name=String(data?.name||'').trim(),domain=String(data?.domain||'Algemeen'),period=String(data?.period_label||'').trim(),level=String(data?.aggregation_level||'locatie');
+      const rows=Array.isArray(data?.rows)?data.rows:[];
+      if(!name||!unitId||!rows.length)return json({error:'Datasetnaam, organisatiecontext en gegevensrijen zijn verplicht.'},400);
+      if(name.length>160||rows.length>5000||!['locatie','school','schoolbestuur','koepel'].includes(level))return json({error:'Ongeldige datasetgegevens. Maximaal 5.000 rijen.'},400);
+      const headers=Object.keys(rows[0]||{});
+      if(!headers.length||headers.length>80||rows.some(row=>!row||typeof row!=='object'||Array.isArray(row)))return json({error:'De CSV-structuur is ongeldig.'},400);
+      const datasetId=id();
+      await env.DB.prepare("INSERT INTO datawijsheid_datasets(id,name,description,domain,source_name,period_label,owner_unit_id,aggregation_level,schema_json,row_count,quality_status,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)")
+        .bind(datasetId,name,'Geïmporteerd CSV-bestand',domain,'SAPOV-import',period,unitId,level,JSON.stringify(headers),rows.length,'pending',user.id).run();
+      const statements=rows.map(row=>env.DB.prepare("INSERT INTO datawijsheid_rows(id,dataset_id,organization_unit_id,period_key,row_json) VALUES(?,?,?,?,?)").bind(id(),datasetId,unitId,period,JSON.stringify(row)));
+      for(let offset=0;offset<statements.length;offset+=100)await env.DB.batch(statements.slice(offset,offset+100));
+      await env.DB.prepare("UPDATE datawijsheid_datasets SET quality_status='validated',updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(datasetId).run();
+      return json({id:datasetId,name,row_count:rows.length,quality_status:'validated'},201);
+    }
+
     if (method==='GET' && path==='/api/datawijsheid/bron') {
       const unitId=url.searchParams.get('organizationUnitId')||'';
       const access=unitId?await env.DB.prepare("SELECT enabled FROM user_application_access_scopes WHERE user_id=? AND application_id='datawijsheid' AND organization_unit_id=?").bind(user.id,unitId).first():null;
