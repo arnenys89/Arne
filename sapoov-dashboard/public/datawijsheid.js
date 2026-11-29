@@ -24,6 +24,25 @@ function unwrapApiPayload(payload){
  for(const value of Object.values(payload||{}))if(Array.isArray(value))return value;
  return payload&&typeof payload==='object'?[payload]:[];
 }
+function renderApiMap(rows){
+ const mapNode=$('dw-api-map');if(!mapNode)return;
+ const points=rows.map(row=>{
+  const keys=Object.keys(row||{}),latKey=keys.find(k=>/breedtegraad|latitude/i.test(k)),lonKey=keys.find(k=>/lengtegraad|longitude/i.test(k));
+  if(!latKey||!lonKey)return null;
+  const lat=Number(row[latKey]),lon=Number(row[lonKey]);
+  if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return null;
+  return {lat,lon,name:row.instelling_naam||row.instellingslocatie_naam||row.naam||'Onderwijsinstelling',town:row.instelling_gemeente||row.instellingslocatie_gemeente||''};
+ }).filter(Boolean).slice(0,1500);
+ if(!points.length){mapNode.hidden=true;return;}
+ mapNode.hidden=false;
+ if(!window.L)return;
+ if(window.dwApiMap){window.dwApiMap.remove();window.dwApiMap=null;}
+ window.dwApiMap=L.map(mapNode,{scrollWheelZoom:false}).setView([51.05,4.35],8);
+ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:17,attribution:'© OpenStreetMap'}).addTo(window.dwApiMap);
+ const layer=L.featureGroup();
+ points.forEach(point=>L.circleMarker([point.lat,point.lon],{radius:5,color:'#555',weight:1,fillColor:'#d7ad01',fillOpacity:.85}).bindPopup('<b>'+esc(point.name)+'</b><br>'+esc(point.town)).addTo(layer));
+ layer.addTo(window.dwApiMap);if(points.length>1)window.dwApiMap.fitBounds(layer.getBounds().pad(.08));
+}
 function loadApiSource(source){
  const labels={'instellingen':'Instellingen','locaties':'Vestigingsplaatsen','aanbod-so':'Onderwijsaanbod secundair','aanbod-bao':'Onderwijsaanbod basisonderwijs'};
  const unit=$('dw-level').value;
@@ -35,7 +54,7 @@ function loadApiSource(source){
   if(!response.ok)throw new Error(data.error||data.message||('API-fout '+response.status));
   return data;
  }).then(payload=>{
-  const rows=unwrapApiPayload(payload),keys=[...new Set(rows.flatMap(row=>row&&typeof row==='object'?Object.keys(row):[]))].slice(0,8);
+  const rows=unwrapApiPayload(payload),keys=[...new Set(rows.flatMap(row=>row&&typeof row==='object'?Object.keys(row):[]))].slice(0,8);renderApiMap(rows);
   $('dw-api-status').textContent=labels[source]+' · '+rows.length+' record(s)';
   if(!keys.length){$('dw-api-results').innerHTML='<pre class="dw-json">'+esc(JSON.stringify(payload,null,2).slice(0,12000))+'</pre>';return;}
   const html='<div class="dw-table-wrap"><table class="dw-data-table"><thead><tr>'+keys.map(k=>'<th>'+esc(k)+'</th>').join('')+'</tr></thead><tbody>'+rows.slice(0,50).map(row=>'<tr>'+keys.map(k=>'<td>'+esc(typeof row[k]==='object'?JSON.stringify(row[k]):row[k]??'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div><p class="dw-small muted">Toont maximaal 50 van '+rows.length+' ontvangen records. Brondata wordt niet aangepast.</p>';
