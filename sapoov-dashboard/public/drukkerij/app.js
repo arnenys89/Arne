@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let contextId='',me=null,initData=null,classes=[],campuses=[],permissions=[],activeCampus='',activeTab='request',managerJobs=[];
+let contextId='',me=null,initData=null,classes=[],campuses=[],permissions=[],activeCampus='',activeQueueCampus='',activeTab='request',managerJobs=[],managerUsers=[];
 const types={toets:'Toets',examen:'Examen',cursus:'Cursus',taak:'Taak',andere:'Andere'};
 const statuses={submitted:'Ingediend',in_progress:'In behandeling',printed:'Gedrukt'};
 async function api(path,options={}){const response=await fetch(path,{...options,headers:{accept:'application/json',...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'Er ging iets mis (HTTP '+response.status+').');return data;}
@@ -40,7 +40,11 @@ async function loadApp(){
   $('campus-hint').textContent=initData.lastCampusId===activeCampus?'Je laatst gebruikte drukkerij is geselecteerd.':'Je keuze wordt onthouden voor je volgende bezoek.';
   $('message').textContent='Actieve organisatie: '+initData.organizationUnit.name+'.';
   $('app-panel').classList.remove('hidden');
-  $('queue-tab').classList.toggle('hidden',!has('print.queue'));
+  const queueCampusIds=initData.queueCampusIds||[];activeQueueCampus=queueCampusIds.includes(activeCampus)?activeCampus:(queueCampusIds[0]||'');
+  $('queue-tab').classList.toggle('hidden',queueCampusIds.length===0);
+  $('queue-campus-select').innerHTML=campuses.filter(c=>queueCampusIds.includes(c.id)).map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');
+  $('queue-campus-select').value=activeQueueCampus;
+  $('queue-campus-select').onchange=async e=>{activeQueueCampus=e.target.value;await loadQueue();};
   $('manager-tab').classList.toggle('hidden',!has('print.read_all'));
   $('counts-tab').classList.toggle('hidden',!has('print.manage_class_counts'));
   renderClasses();renderFilters();renderCountTable();
@@ -116,7 +120,7 @@ async function loadMine(){
 function localIso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 async function loadQueue(){
  if(!has('print.queue'))return;
- try{const data=await api('/api/drukkerij/jobs?view=queue&campusId='+encodeURIComponent(activeCampus)+'&organizationUnitId='+encodeURIComponent(contextId));const jobs=data.jobs||[];
+ try{const data=await api('/api/drukkerij/jobs?view=queue&campusId='+encodeURIComponent(activeQueueCampus)+'&organizationUnitId='+encodeURIComponent(contextId));const jobs=data.jobs||[];
   const today=new Date(),todayIso=localIso(today),tomorrow=new Date(today);tomorrow.setDate(today.getDate()+1);const tomorrowIso=localIso(tomorrow);
   const byDate=new Map();for(const job of jobs){const date=job.desired_date||todayIso;const key=date<=todayIso?todayIso:date;if(!byDate.has(key))byDate.set(key,[]);byDate.get(key).push(job);}
   const ordered=[...byDate.keys()].sort();if(!ordered.includes(todayIso))ordered.unshift(todayIso);
@@ -133,9 +137,9 @@ async function loadManager(){
   if($('filter-class').value)params.set('classId',$('filter-class').value);
   if($('filter-user').value)params.set('userId',$('filter-user').value);
   const data=await api('/api/drukkerij/jobs?'+params.toString());managerJobs=data.jobs||[];
-  const selected=$('filter-user').value,users=[...new Map(managerJobs.map(j=>[j.user_id,{id:j.user_id,name:j.user_name||j.user_email,email:j.user_email}])).values()];
-  $('filter-user').innerHTML='<option value="">Alle gebruikers</option>'+users.map(u=>'<option value="'+esc(u.id)+'">'+esc(u.name)+' · '+esc(u.email)+'</option>').join('');
-  if(selected&&users.some(u=>u.id===selected))$('filter-user').value=selected;
+  const selected=$('filter-user').value;if(!managerUsers.length)managerUsers=[...new Map(managerJobs.map(j=>[j.user_id,{id:j.user_id,name:j.user_name||j.user_email,email:j.user_email}])).values()];
+  $('filter-user').innerHTML='<option value="">Alle gebruikers</option>'+managerUsers.map(u=>'<option value="'+esc(u.id)+'">'+esc(u.name)+' · '+esc(u.email)+'</option>').join('');
+  if(selected&&managerUsers.some(u=>u.id===selected))$('filter-user').value=selected;
   $('manager-list').innerHTML=managerJobs.map(j=>jobCard(j)).join('')||'<div class="empty-state">Geen drukwerkopdrachten gevonden met deze filters.</div>';
  }catch(e){$('manager-list').innerHTML='<div class="empty-state">'+esc(e.message)+'</div>';}
 }
