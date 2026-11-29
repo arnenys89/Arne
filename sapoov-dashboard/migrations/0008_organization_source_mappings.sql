@@ -24,3 +24,17 @@ ON organization_unit_source_ids(source_system,active,organization_unit_id);
 -- Do not infer school-level scope from the legacy board-level grants created
 -- in migration 0006. Administrators must explicitly review and reassign those
 -- grants to the correct school, board or umbrella anchor.
+
+-- A user's institutional affiliation is separate from application permissions.
+-- It defines the maximum organization boundary across every SAPOOV application.
+CREATE TABLE IF NOT EXISTS user_organization_memberships (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  organization_unit_id TEXT NOT NULL REFERENCES organization_units(id) ON DELETE CASCADE,
+  enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)),
+  scope_verified INTEGER NOT NULL DEFAULT 0 CHECK(scope_verified IN (0,1)),
+  updated_by TEXT NOT NULL DEFAULT 'system',
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id,organization_unit_id)
+);
+CREATE INDEX IF NOT EXISTS idx_user_org_memberships_lookup
+ON user_organization_memberships(user_id,enabled,scope_verified,organization_unit_id);
