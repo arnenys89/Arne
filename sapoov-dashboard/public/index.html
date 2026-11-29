@@ -19,7 +19,7 @@
  <div class="workspace-nav"><button id="admin-nav" class="workspace-tab hidden">Gebruikersbeheer</button><span class="workspace-note">Alleen de centrale superadministrator kan rechten wijzigen.</span></div>
  <section class="panel matrix-panel">
   <div class="panel-heading"><div><p class="eyebrow">CENTRALE TOEGANGSCONTROLE</p><h3>Rechtenmatrix</h3></div></div>
-  <p class="muted">Elke rij is een gebruiker. Een toegangsvinkje legt het bereikanker vast. De gebruiker kan daarna de bovenliggende niveaus openen en de onderliggende niveaus binnen dat anker. De gegevens blijven altijd beperkt tot het eigen anker en zijn afstammelingen: een schoolgebruiker ziet op bestuurs- of koepelniveau dus geen andere scholen. Rollen volgen dezelfde scopebeperking. Het label 'legacy' betekent dat een oude toekenning nog niet door de superadmin bevestigd is en daarom niet actief is. Zoek op naam, e-mailadres of e-maildomein.</p>
+  <p class="muted">Elke rij is een gebruiker. De organisatiebinding van de gebruiker (apart paneel hieronder) legt het maximale bereik vast. De vinkjes in deze matrix bepalen de aanvullende toegang en rollen per toepassing. De effectieve scope is steeds de doorsnede: een ruimere toepassingsscope kan nooit toegang tot andere scholen geven dan de globale organisatiebinding toestaat. Het label 'legacy' betekent dat een oude toekenning nog niet door de superadmin bevestigd is en daarom niet actief is. Zoek op naam, e-mailadres of e-maildomein.</p>
   <div class="matrix-toolbar"><input id="matrix-search" class="field" type="search" placeholder="Zoek op naam, e-mailadres of e-maildomein…" autocomplete="off"></div>
   <div class="matrix-scroll"><table id="rights-matrix" class="rights-matrix" aria-label="SAPOOV-rechtenmatrix"></table></div>
  </section>
