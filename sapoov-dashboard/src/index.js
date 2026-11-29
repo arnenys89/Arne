@@ -226,23 +226,30 @@ export default {
     if (method==='GET' && path.startsWith('/api/access/')) {
       const appSlug=slug(path.slice('/api/access/'.length));
       const app=await env.DB.prepare('SELECT * FROM applications WHERE id=? AND status="active"').bind(appSlug).first();
-      if (!app) return json({error:'Onbekende toepassing.'},404);
-      if (!app.access_audience || !identity.audiences.includes(app.access_audience)) return json({error:'De aanmeldsessie hoort niet bij deze toepassing.'},403);
-      const [units,access,roleRows]=await Promise.all([
+      if(!app)return json({error:'Onbekende toepassing.'},404);
+      if(!app.access_audience||!identity.audiences.includes(app.access_audience))return json({error:'De aanmeldsessie hoort niet bij deze toepassing.'},403);
+      const [units,membershipRows,access,roleRows]=await Promise.all([
         env.DB.prepare("SELECT id,parent_id,unit_type,name FROM organization_units WHERE active=1").all(),
+        env.DB.prepare("SELECT organization_unit_id,enabled,scope_verified FROM user_organization_memberships WHERE user_id=?").bind(user.id).all(),
         env.DB.prepare("SELECT organization_unit_id,enabled,scope_verified FROM user_application_access_scopes WHERE user_id=? AND application_id=?").bind(user.id,app.id).all(),
         env.DB.prepare(`SELECT s.role_id,s.organization_unit_id,s.enabled,s.scope_verified,r.name,r.description,r.permissions_json
           FROM user_application_role_scopes s JOIN roles r ON r.id=s.role_id
           WHERE s.user_id=? AND s.application_id=? ORDER BY r.name`).bind(user.id,app.id).all()
       ]);
-      const anchors=access.results.filter(x=>Number(x.enabled)===1&&Number(x.scope_verified)===1).map(x=>x.organization_unit_id);
-      const candidateUnits=superadmin?units.results:visibleOrganizationUnits(units.results,anchors);
+      const memberAnchors=membershipRows.results.filter(row=>Number(row.enabled)===1&&Number(row.scope_verified)===1).map(row=>row.organization_unit_id);
+      const appAnchors=access.results.filter(row=>Number(row.enabled)===1&&Number(row.scope_verified)===1).map(row=>row.organization_unit_id);
+      const membershipContexts=superadmin?units.results:visibleOrganizationUnits(units.results,memberAnchors);
+      const candidateUnits=membershipContexts.filter(unit=>intersectOrganizationScopes(units.results,
+        resolveOrganizationScope(units.results,memberAnchors,unit.id,superadmin),
+        resolveOrganizationScope(units.results,appAnchors,unit.id,superadmin))!==null);
       let unitId=url.searchParams.get('organizationUnitId')||'';
       if(!unitId&&candidateUnits.length===1)unitId=candidateUnits[0].id;
-      if(!unitId&&candidateUnits.length>1)return json({error:'Kies eerst een organisatiecontext.',requiresOrganizationContext:true,organizationUnits:candidateUnits.map(x=>({id:x.id,name:x.name,type:x.unit_type}))},409);
-      if(!unitId)return json({error:'Je hebt geen toegang tot deze toepassing.'},403);
-      const scope=resolveOrganizationScope(units.results,anchors,unitId,superadmin);
-      if(!scope)return json({error:'Deze organisatiecontext valt buiten je toegewezen bereik.'},403);
+      if(!unitId&&candidateUnits.length>1)return json({error:'Kies eerst een organisatiecontext.',requiresOrganizationContext:true,organizationUnits:candidateUnits.map(unit=>({id:unit.id,name:unit.name,type:unit.unit_type}))},409);
+      if(!unitId)return json({error:'Je hebt geen organisatiebinding en toepassingstoegang binnen hetzelfde bereik.'},403);
+      const membershipScope=resolveOrganizationScope(units.results,memberAnchors,unitId,superadmin);
+      const applicationScope=resolveOrganizationScope(units.results,appAnchors,unitId,superadmin);
+      const scope=intersectOrganizationScopes(units.results,membershipScope,applicationScope);
+      if(!scope)return json({error:'Deze organisatiecontext valt buiten je persoonlijke binding of de toepassingsrechten.'},403);
       const roles=roleRows.results.filter(row=>Number(row.enabled)===1&&Number(row.scope_verified)===1&&scope.roots.some(root=>relatedToAnchor(units.results,root,row.organization_unit_id)))
         .map(row=>({id:row.role_id,name:row.name,description:row.description,permissions:JSON.parse(row.permissions_json||'[]'),scopeUnitId:row.organization_unit_id}));
       return json({
