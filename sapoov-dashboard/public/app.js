@@ -52,8 +52,10 @@ function renderRightsMatrix(){
  const filtered=users.filter(u=>{const email=String(u.email||'').toLowerCase(),domain=email.includes('@')?email.split('@').pop():'';return (String(u.display_name||'')+' '+email+' '+domain).toLowerCase().includes(term);});
  const children=new Map();for(const unit of organizationUnits){const key=unit.parent_id||'';if(!children.has(key))children.set(key,[]);children.get(key).push(unit);}
  const roots=children.get('')||[],appList=adminApps.filter(a=>a.status!=='hidden'),rolesFor=app=>roles.filter(r=>r.application_id===app.id);
- const accessMap=new Map(accessScopes.map(x=>[x.user_id+'|'+x.application_id+'|'+x.organization_unit_id,Number(x.enabled)===1]));
- const roleMap=new Map(roleScopes.map(x=>[x.user_id+'|'+x.application_id+'|'+x.role_id+'|'+x.organization_unit_id,Number(x.enabled)===1]));
+ const accessMap=new Map(accessScopes.map(x=>[x.user_id+'|'+x.application_id+'|'+x.organization_unit_id,Number(x.enabled)===1&&Number(x.scope_verified)===1]));
+ const accessPendingMap=new Map(accessScopes.map(x=>[x.user_id+'|'+x.application_id+'|'+x.organization_unit_id,Number(x.enabled)===1&&Number(x.scope_verified)!==1]));
+ const roleMap=new Map(roleScopes.map(x=>[x.user_id+'|'+x.application_id+'|'+x.role_id+'|'+x.organization_unit_id,Number(x.enabled)===1&&Number(x.scope_verified)===1]));
+ const rolePendingMap=new Map(roleScopes.map(x=>[x.user_id+'|'+x.application_id+'|'+x.role_id+'|'+x.organization_unit_id,Number(x.enabled)===1&&Number(x.scope_verified)!==1]));
  const ownWidth=appList.reduce((sum,a)=>sum+1+rolesFor(a).length,0);
  const width=node=>ownWidth+(children.get(node.id)||[]).reduce((sum,c)=>sum+width(c),0);
  const depth=node=>Math.max(0,...(children.get(node.id)||[]).map(c=>1+depth(c)));
@@ -74,11 +76,13 @@ function renderRightsMatrix(){
  const renderCells=(node,user)=>{
   let cells='';
   for(const a of appList){
-   const enabled=accessMap.get(user.id+'|'+a.id+'|'+node.id)===true;
-   cells+='<td class="matrix-check"><input type="checkbox" data-org-access data-user="'+esc(user.id)+'" data-app="'+esc(a.id)+'" data-org-unit="'+esc(node.id)+'" aria-label="Toegang '+esc(a.name)+' voor '+esc(user.email)+' binnen '+esc(node.name)+'" '+(enabled?'checked':'')+'></td>';
+   const accessKey=user.id+'|'+a.id+'|'+node.id;
+   const enabled=accessMap.get(accessKey)===true,pending=accessPendingMap.get(accessKey)===true;
+   cells+='<td class="matrix-check"><input type="checkbox" data-org-access data-user="'+esc(user.id)+'" data-app="'+esc(a.id)+'" data-org-unit="'+esc(node.id)+'" title="'+(pending?'Legacytoegang niet bevestigd; vink aan om dit bereikanker expliciet te bevestigen.':'Toegang binnen dit bereikanker')+'" aria-label="Toegang '+esc(a.name)+' voor '+esc(user.email)+' binnen '+esc(node.name)+'" '+(enabled?'checked':'')+'></td>'+(pending?'<td class="matrix-check matrix-unverified" title="Legacytoegang niet bevestigd">!</td>':'');
    for(const role of rolesFor(a)){
-    const assigned=roleMap.get(user.id+'|'+a.id+'|'+role.id+'|'+node.id)===true;
-    cells+='<td class="matrix-check"><input type="checkbox" data-org-role data-user="'+esc(user.id)+'" data-app="'+esc(a.id)+'" data-org-unit="'+esc(node.id)+'" data-role="'+esc(role.id)+'" aria-label="Rol '+esc(role.name)+' voor '+esc(user.email)+' binnen '+esc(node.name)+'" '+(assigned?'checked':'')+'></td>';
+    const roleKey=user.id+'|'+a.id+'|'+role.id+'|'+node.id;
+    const assigned=roleMap.get(roleKey)===true,pendingRole=rolePendingMap.get(roleKey)===true;
+    cells+='<td class="matrix-check"><input type="checkbox" data-org-role data-user="'+esc(user.id)+'" data-app="'+esc(a.id)+'" data-org-unit="'+esc(node.id)+'" data-role="'+esc(role.id)+'" title="'+(pendingRole?'Legacyrol niet bevestigd; vink aan om dit rolbereik expliciet te bevestigen.':'Rol binnen dit bereikanker')+'" aria-label="Rol '+esc(role.name)+' voor '+esc(user.email)+' binnen '+esc(node.name)+'" '+(assigned?'checked':'')+'></td>';
    }
   }
   return cells+(children.get(node.id)||[]).map(child=>renderCells(child,user)).join('');
