@@ -1,17 +1,41 @@
-const $=id=>document.getElementById(id);
-const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function init(){
  try{
-  const params=new URLSearchParams(location.search);const selected=params.get('organizationUnitId')||'';const r=await fetch('/api/me'+(selected?'?organizationUnitId='+encodeURIComponent(selected):''),{headers:{accept:'application/json'}});
+  const params=new URLSearchParams(location.search),selected=params.get('organizationUnitId')||'';
+  const r=await fetch('/api/me'+(selected?'?organizationUnitId='+encodeURIComponent(selected):''),{headers:{accept:'application/json'}});
   const data=await r.json();if(!r.ok)throw new Error(data.error||'Aanmelden is vereist.');
   $('identity').textContent=(data.user.display_name||data.user.email)+' · '+data.user.email;
-  const units=data.contexts||[];
+  const units=data.contexts||[],chosen=data.selectedOrganizationUnit||units[0];
   $('dw-level').innerHTML=units.map(u=>'<option value="'+esc(u.id)+'">'+esc(u.name)+' · '+esc(({koepel:'Koepel',schoolbestuur:'Schoolbestuur',school:'School',locatie:'Campus/vestiging'}[u.unit_type]||u.unit_type))+'</option>').join('');
-  const chosen=data.selectedOrganizationUnit||units[0];
-  if(chosen)$('dw-level').value=chosen.id;\n  $('dw-level').addEventListener('change',()=>{const id=$('dw-level').value;if(id)location.assign('/datawijsheid?organizationUnitId='+encodeURIComponent(id));});
-  $('dw-message').textContent=chosen?'Actieve context: '+chosen.name+'. De module-interface is klaar voor koppeling van datasets en analyses.':'Geen organisatiecontext beschikbaar.';
+  if(chosen)$('dw-level').value=chosen.id;
+  $('dw-level').addEventListener('change',()=>{const id=$('dw-level').value;if(id)location.assign('/datawijsheid?organizationUnitId='+encodeURIComponent(id));});
+  $('dw-message').textContent=chosen?'Actieve context: '+chosen.name+'. Bronnen en analyses worden binnen deze context geladen.':'Geen organisatiecontext beschikbaar.';
   $('dw-message').classList.toggle('error',!chosen);
+  document.querySelectorAll('.dw-api-load').forEach(button=>button.addEventListener('click',()=>loadApiSource(button.dataset.source)));
+  $('dw-refresh-sources').addEventListener('click',()=>{ $('dw-api-results').innerHTML='<p class="dw-empty">Kies een bron om de meest recente gegevens op te halen.</p>'; $('dw-api-status').textContent='Klaar';});
  }catch(e){$('dw-message').textContent=e.message;$('dw-message').classList.add('error');}
+}
+function unwrapApiPayload(payload){
+ if(Array.isArray(payload))return payload;
+ for(const k of ['items','value','results','resultaten','data','instellingen','instellingslocaties','onderwijsaanbod'])if(Array.isArray(payload?.[k]))return payload[k];
+ return payload&&typeof payload==='object'?[payload]:[];
+}
+function loadApiSource(source){
+ const labels={'instellingen':'Instellingen','locaties':'Vestigingsplaatsen','aanbod-so':'Onderwijsaanbod secundair','aanbod-bao':'Onderwijsaanbod basisonderwijs'};
+ const unit=$('dw-level').value;
+ $('dw-api-status').textContent=labels[source]+' laden…';
+ $('dw-api-results').innerHTML='<p class="dw-empty">De bron wordt opgehaald via SAPOV…</p>';
+ const qs=new URLSearchParams({bron:source,organizationUnitId:unit});
+ fetch('/api/datawijsheid/bron?'+qs.toString()).then(async response=>{
+  const raw=await response.text();let data;try{data=JSON.parse(raw);}catch{data={message:raw};}
+  if(!response.ok)throw new Error(data.error||data.message||('API-fout '+response.status));
+  return data;
+ }).then(payload=>{
+  const rows=unwrapApiPayload(payload),keys=[...new Set(rows.flatMap(row=>row&&typeof row==='object'?Object.keys(row):[]))].slice(0,8);
+  $('dw-api-status').textContent=labels[source]+' · '+rows.length+' record(s)';
+  if(!keys.length){$('dw-api-results').innerHTML='<pre class="dw-json">'+esc(JSON.stringify(payload,null,2).slice(0,12000))+'</pre>';return;}
+  const html='<div class="dw-table-wrap"><table class="dw-data-table"><thead><tr>'+keys.map(k=>'<th>'+esc(k)+'</th>').join('')+'</tr></thead><tbody>'+rows.slice(0,50).map(row=>'<tr>'+keys.map(k=>'<td>'+esc(typeof row[k]==='object'?JSON.stringify(row[k]):row[k]??'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div><p class="dw-small muted">Toont maximaal 50 van '+rows.length+' ontvangen records. Brondata wordt niet aangepast.</p>';
+  $('dw-api-results').innerHTML=html;
+ }).catch(error=>{$('dw-api-status').textContent='Bron niet beschikbaar';$('dw-api-results').innerHTML='<div class="dw-api-error">'+esc(error.message)+'</div>';});
 }
 init();
 /* Overzicht 1: leerlingenstromen naar een geselecteerde vestigingsplaats */
