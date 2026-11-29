@@ -375,19 +375,20 @@ export default {
 
     if (method==='GET' && ['/beleidskompas','/beleidskompas/','/beleidskompas.html'].includes(path)) {
       const app=await env.DB.prepare("SELECT id FROM applications WHERE id='beleidskompas' AND status='active'").first();
-      if (!app) return new Response('Beleidskompas is nog niet geconfigureerd.',{status:503,headers:{'content-type':'text/plain; charset=utf-8'}});
+      if(!app)return new Response('Beleidskompas is nog niet geconfigureerd.',{status:503,headers:{'content-type':'text/plain; charset=utf-8'}});
       const [units,accessRows,roleRows]=await Promise.all([
         env.DB.prepare("SELECT id,parent_id,unit_type,name FROM organization_units WHERE active=1").all(),
         env.DB.prepare("SELECT organization_unit_id,enabled FROM user_application_access_scopes WHERE user_id=? AND application_id='beleidskompas'").bind(user.id).all(),
         env.DB.prepare("SELECT organization_unit_id,enabled FROM user_application_role_scopes WHERE user_id=? AND application_id='beleidskompas'").bind(user.id).all()
       ]);
-      const available=accessRows.results.filter(x=>Number(x.enabled)===1).map(x=>x.organization_unit_id);
+      const anchors=accessRows.results.filter(x=>Number(x.enabled)===1).map(x=>x.organization_unit_id);
       let unitId=url.searchParams.get('organizationUnitId')||'';
-      if(!unitId&&available.length===1)unitId=available[0];
-      const selectedUnit=units.results.find(x=>x.id===unitId);
-      const grant=selectedUnit&&explicitScopeEnabled(accessRows.results,unitId)&&explicitScopeEnabled(roleRows.results,unitId);
-      if (!superadmin && !grant) return new Response('Je hebt geen expliciete toegang tot Beleidskompas binnen deze organisatiecontext.',{status:403,headers:{'content-type':'text/plain; charset=utf-8'}});
-      return env.ASSETS.fetch(new Request(new URL('/beleidskompas.html'+(unitId?'?organizationUnitId='+encodeURIComponent(unitId):''),url),{method:'GET',headers:request.headers}));
+      const visible=superadmin?units.results:visibleOrganizationUnits(units.results,anchors);
+      if(!unitId&&visible.length===1)unitId=visible[0].id;
+      const scope=resolveOrganizationScope(units.results,anchors,unitId,superadmin);
+      const roleGranted=superadmin||roleRows.results.some(row=>Number(row.enabled)===1&&scope?.roots.some(root=>relatedToAnchor(units.results,root,row.organization_unit_id)));
+      if(!scope||!roleGranted)return new Response('Je hebt geen toegang tot Beleidskompas binnen deze organisatiecontext of er is geen toepasselijke rol toegewezen.',{status:403,headers:{'content-type':'text/plain; charset=utf-8'}});
+      return env.ASSETS.fetch(new Request(new URL('/beleidskompas.html?organizationUnitId='+encodeURIComponent(unitId),url),{method:'GET',headers:request.headers}));
     }
 
     if (path.startsWith('/api/admin/')) {
