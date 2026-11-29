@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveOrganizationScope, intersectOrganizationScopes, filterCsvToSourceIds, filterJsonToSourceIds, validateImportedDataset, resolveImportedRowUnits } from '../src/index.js';
+import { resolveOrganizationScope, intersectOrganizationScopes, filterCsvToSourceIds, filterJsonToSourceIds, validateImportedDataset, resolveImportedRowUnits, validateIndicatorContract, validateIndicatorEvidence } from '../src/index.js';
 
 const units = [
   { id: 'umbrella', parent_id: null, unit_type: 'koepel', name: 'Koepel' },
@@ -179,4 +179,24 @@ test('Datawijsheid import maps internal organization IDs and applies the fallbac
   assert.deepEqual(fallback.organizationUnitIds, ['school-a', 'school-a']);
   const denied = resolveImportedRowUnits([{ AANTAL: '4' }], ['AANTAL'], [], ['school-a', 'campus-a1'], '');
   assert.equal(denied.ok, false);
+});
+
+
+test('indicator contract requires a definition, source, population, unit, period and privacy rule', () => {
+  const valid = validateIndicatorContract({code:'LEERLINGEN_TOTAAL',name:'Leerlingenaantal',definition:'Aantal ingeschreven leerlingen op de teldatum.',source_name:'Dataloep',unit:'leerlingen',population:'Alle ingeschreven leerlingen',period_type:'Teldatum 1 oktober',organization_level:'school',aggregation_rule:'sum',value_field:'AANTAL',privacy_rule:'Geen persoonsgegevens publiceren'});
+  assert.equal(valid.ok,true);
+  assert.deepEqual(valid.errors,[]);
+  assert.equal(valid.contract.code,'LEERLINGEN_TOTAAL');
+});
+test('ratio indicators require explicit numerator and denominator fields', () => {
+  const result = validateIndicatorContract({code:'AANWEZIGHEID',name:'Aanwezigheidsgraad',definition:'Aanwezig aandeel.',source_name:'Registratie',unit:'%',population:'Leerlingen',period_type:'Schooljaar',organization_level:'school',aggregation_rule:'ratio',privacy_rule:'Onderdruk kleine aantallen'});
+  assert.equal(result.ok,false);
+  assert.ok(result.errors.some(error=>error.includes('teller- en noemervariabele')));
+});
+test('indicator validation cannot be completed without all evidence checks', () => {
+  const partial=validateIndicatorEvidence({source_verified:true,schema_verified:true});
+  assert.equal(partial.ok,false);
+  assert.ok(partial.missing.includes('privacy_verified'));
+  const complete=validateIndicatorEvidence({source_verified:true,schema_verified:true,definition_verified:true,population_verified:true,period_verified:true,aggregation_verified:true,organization_mapping_verified:true,privacy_verified:true});
+  assert.equal(complete.ok,true);
 });
