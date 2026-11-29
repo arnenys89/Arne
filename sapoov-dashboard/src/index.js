@@ -505,8 +505,9 @@ export default {
         return json({jobs:result.results||[]});
       }
 
-      const fileMatch=path.match(/^\\/api\\/drukkerij\\/files\\/([a-f0-9-]+)$/i);
-      if(method==='GET'&&fileMatch){
+      const filePrefix='/api/drukkerij/files/';
+      const fileId=path.startsWith(filePrefix)?path.slice(filePrefix.length):'';
+      if(method==='GET'&&fileId&&!fileId.includes('/')){
         const scope=await getPrintScope(url.searchParams.get('organizationUnitId')||'');
         if(!scope)return json({error:'Geen toegang tot deze organisatiecontext.'},403);
         const job=await env.DB.prepare('SELECT * FROM print_jobs WHERE id=?').bind(fileId).first();
@@ -518,13 +519,14 @@ export default {
         if(!own&&!campusAccess&&!allAccess)return json({error:'Je mag dit bestand niet openen.'},403);
         const object=await env.PRINT_FILES?.get(job.file_key);
         if(!object)return json({error:'Het oorspronkelijke PDF-bestand is niet beschikbaar.'},404);
-        const asciiName=job.original_filename.replace(/[^\\x20-\\x7E]/g,'_').replace(/["\\\\]/g,'_');
+        const asciiName=job.original_filename.replace(/[^a-zA-Z0-9._ -]/g,'_');
         await recordPrintEvent(job.id,'file.opened',{filename:job.original_filename});
         return new Response(object.body,{headers:{'content-type':'application/pdf','content-disposition':"inline; filename=\\""+asciiName+"\\"; filename*=UTF-8''"+encodeURIComponent(job.original_filename),'cache-control':'private, no-store','x-content-type-options':'nosniff'}});
       }
 
-      const statusMatch=path.match(/^\\/api\\/drukkerij\\/jobs\\/([a-f0-9-]+)\\/status$/i);
-      if(method==='PATCH'&&statusMatch){
+      const statusPrefix='/api/drukkerij/jobs/',statusSuffix='/status';
+      const statusId=path.startsWith(statusPrefix)&&path.endsWith(statusSuffix)?path.slice(statusPrefix.length,-statusSuffix.length):'';
+      if(method==='PATCH'&&statusId&&!statusId.includes('/')){
         const b=await bodyJson(request),scope=await getPrintScope(String(b?.organizationUnitId||url.searchParams.get('organizationUnitId')||''));
         if(!scope)return json({error:'Geen toegang tot deze organisatiecontext.'},403);
         const job=await env.DB.prepare('SELECT * FROM print_jobs WHERE id=?').bind(statusId).first();
@@ -540,8 +542,9 @@ export default {
         return json({ok:true,status:next});
       }
 
-      const countMatch=path.match(/^\\/api\\/drukkerij\\/classes\\/([^/]+)\\/count$/);
-      if(method==='PATCH'&&countMatch){
+      const countPrefix='/api/drukkerij/classes/',countSuffix='/count';
+      const countId=path.startsWith(countPrefix)&&path.endsWith(countSuffix)?path.slice(countPrefix.length,-countSuffix.length):'';
+      if(method==='PATCH'&&countId&&!countId.includes('/')){
         const b=await bodyJson(request),scope=await getPrintScope(String(b?.organizationUnitId||url.searchParams.get('organizationUnitId')||''));
         if(!scope||!hasPrintPermission(scope,'print.manage_class_counts'))return json({error:'Je hebt geen rechten om klasgroottes te beheren.'},403);
         const count=Number(b?.pupilCount);
