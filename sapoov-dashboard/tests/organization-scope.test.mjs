@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveOrganizationScope, intersectOrganizationScopes, filterCsvToSourceIds, filterJsonToSourceIds, validateImportedDataset } from '../src/index.js';
+import { resolveOrganizationScope, intersectOrganizationScopes, filterCsvToSourceIds, filterJsonToSourceIds, validateImportedDataset, resolveImportedRowUnits } from '../src/index.js';
 
 const units = [
   { id: 'umbrella', parent_id: null, unit_type: 'koepel', name: 'Koepel' },
@@ -137,4 +137,46 @@ test('Datawijsheid import rejects oversized tables and cells', () => {
   const tooLarge = validateImportedDataset([{ A: 'x'.repeat(10001) }]);
   assert.equal(tooLarge.ok, false);
   assert.match(tooLarge.errors.join(' '), /10.000/);
+});
+
+test('Datawijsheid import maps official institution numbers to their actual school and campus', () => {
+  const rows = [
+    { NUMMER_INSTELLING: '1001', LEERLINGEN: '120' },
+    { NUMMER_INSTELLING: '1002', LEERLINGEN: '85' }
+  ];
+  const mappings = [
+    { source_id: '1001', organization_unit_id: 'school-a' },
+    { source_id: '1002', organization_unit_id: 'campus-a2' }
+  ];
+  const result = resolveImportedRowUnits(rows, Object.keys(rows[0]), mappings, ['school-a', 'campus-a1', 'campus-a2'], 'school-a');
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.organizationUnitIds, ['school-a', 'campus-a2']);
+});
+
+test('Datawijsheid import rejects unknown or out-of-scope source IDs', () => {
+  const rows = [{ NUMMER_INSTELLING: '9999', LEERLINGEN: '12' }];
+  const result = resolveImportedRowUnits(rows, Object.keys(rows[0]), [{ source_id: '1001', organization_unit_id: 'school-a' }], ['school-a'], 'school-a');
+  assert.equal(result.ok, false);
+  assert.match(result.errors.join(' '), /ontbreken officiële bronkoppelingen/i);
+});
+
+test('Datawijsheid import rejects ambiguous source IDs across source systems', () => {
+  const rows = [{ NUMMER_INSTELLING: '1001' }];
+  const mappings = [
+    { source_id: '1001', organization_unit_id: 'school-a' },
+    { source_id: '1001', organization_unit_id: 'campus-a1' }
+  ];
+  const result = resolveImportedRowUnits(rows, Object.keys(rows[0]), mappings, ['school-a', 'campus-a1'], 'school-a');
+  assert.equal(result.ok, false);
+  assert.match(result.errors.join(' '), /niet eenduidig/i);
+});
+
+test('Datawijsheid import maps internal organization IDs and applies the fallback only in one context', () => {
+  const internal = resolveImportedRowUnits([{ ORGANIZATION_UNIT_ID: 'campus-a1' }], ['ORGANIZATION_UNIT_ID'], [], ['school-a', 'campus-a1'], 'school-a');
+  assert.equal(internal.ok, true);
+  assert.deepEqual(internal.organizationUnitIds, ['campus-a1']);
+  const fallback = resolveImportedRowUnits([{ AANTAL: '4' }, { AANTAL: '5' }], ['AANTAL'], [], ['school-a'], 'school-a');
+  assert.deepEqual(fallback.organizationUnitIds, ['school-a', 'school-a']);
+  const denied = resolveImportedRowUnits([{ AANTAL: '4' }], ['AANTAL'], [], ['school-a', 'campus-a1'], '');
+  assert.equal(denied.ok, false);
 });
