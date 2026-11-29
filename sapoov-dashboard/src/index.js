@@ -380,9 +380,11 @@ export default {
       if(schemas.length>1)return json({error:'De datasets met dezelfde naam hebben verschillende kolomstructuren. Maak de kolomnamen gelijk om ze op hoger niveau te combineren.'},409);
       const result=await env.DB.prepare(`SELECT r.row_json,u.name AS organization_name FROM datawijsheid_rows r
         JOIN datawijsheid_datasets d ON d.id=r.dataset_id
-        LEFT JOIN organization_units u ON u.id=d.owner_unit_id
-        WHERE d.owner_unit_id IN (SELECT value FROM json_each(?)) AND d.name=? AND d.domain=? AND d.period_label=? AND d.aggregation_level=?
-        ORDER BY u.name LIMIT 20000`).bind(allowedJson,dataset.name,dataset.domain,dataset.period_label,dataset.aggregation_level).all();
+        LEFT JOIN organization_units u ON u.id=COALESCE(r.organization_unit_id,d.owner_unit_id)
+        WHERE d.owner_unit_id IN (SELECT value FROM json_each(?))
+          AND COALESCE(r.organization_unit_id,d.owner_unit_id) IN (SELECT value FROM json_each(?))
+          AND d.name=? AND d.domain=? AND d.period_label=? AND d.aggregation_level=?
+        ORDER BY u.name LIMIT 20000`).bind(allowedJson,allowedJson,dataset.name,dataset.domain,dataset.period_label,dataset.aggregation_level).all();
       const rows=(result.results||[]).map(item=>({...JSON.parse(item.row_json),__organization:item.organization_name||'Onbekend'}));
       return json({dataset:{id:dataset.id,name:dataset.name,quality_status:dataset.quality_status,combined_datasets:(siblings.results||[]).length},headers:JSON.parse(dataset.schema_json||'[]'),rows,scopeRoots:scope.roots});
     }
@@ -418,6 +420,7 @@ export default {
       const levelRank={locatie:0,school:1,schoolbestuur:2,koepel:3},unitRank={locatie:0,school:1,schoolbestuur:2,koepel:3};
       if(!rootUnit||levelRank[level]>unitRank[rootUnit.unit_type])return json({error:'Je kunt geen dataset op een hoger organisatieniveau importeren dan je eigen gegevensbereik.'},403);
       let sourceMappings=[];
+      const normalizeHeader=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]/g,'');
       const hasOrganizationKey=headers.some(header=>['organizationunitid','organisatieeenheidid','sapoovorganisatieid','nummerinstelling','instellingsnummer','instellingnummer','schoolnummer','instellingscode','instellingid','nummeronderwijsinstelling'].some(key=>normalizeHeader(header).includes(key)));
       if(!hasOrganizationKey&&['schoolbestuur','koepel'].includes(rootUnit.unit_type))return json({error:'Voor imports op bestuurs- of koepelniveau is een officiële instellingsnummerkolom verplicht, zodat scholen buiten je bereik worden uitgesloten.'},400);
       const externalKey=headers.some(header=>['nummerinstelling','instellingsnummer','instellingnummer','schoolnummer','instellingscode','instellingid','nummeronderwijsinstelling'].some(key=>normalizeHeader(header)===key||normalizeHeader(header).includes(key)));
