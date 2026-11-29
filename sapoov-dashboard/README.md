@@ -72,3 +72,21 @@ Zie [ORGANISATIERECHTEN-EN-DATAAFSCHERMING.md](./ORGANISATIERECHTEN-EN-DATAAFSCH
 ## Aansluiten van bestaande toepassingen op de gegevensscope
 
 De centrale API geeft per request de effectieve `dataScopeUnitIds` terug. Elke gekoppelde toepassing moet die lijst server-side gebruiken in alle lees-, schrijf-, export- en downloadqueries. Alleen het tonen of verbergen van schoolkeuzes in de browser volstaat niet. Zie [INTEGRATIE-SCOPES-APPLICATIES.md](./INTEGRATIE-SCOPES-APPLICATIES.md) voor de Worker-integratie, querypatronen en acceptatietests. Datawijsheid past deze afscherming al toe; de overige bestaande toepassingen moeten nog afzonderlijk op hun eigen databank en Worker worden aangesloten.
+
+
+## Datawijsheid publicatie en organisatiebinding
+
+De Pages Function `functions/api/[[path]].js` voert dezelfde Worker-handler uit als `src/index.js`. Daardoor lopen ook de Datawijsheid-API's via de centrale server-side authenticatie en gegevensscope; de browser kan de API niet omzeilen.
+
+Migratie `0011_bootstrap_richtpunt_memberships.sql` zet de bestaande actieve accounts met het domein `richtpuntninovezottegem.be` op de organisatie-eenheid **Richtpunt campus Ninove-Zottegem**. Hun oude bestuursbrede toepassings- en roltoekenningen worden naar de schoolscope verplaatst en expliciet bevestigd. Het oude `ptiz.be`-account wordt niet automatisch gekoppeld; het krijgt daardoor geen toegang via het nieuwe membershipmodel. De migratie registreert de bootstrap in de auditlog.
+
+De bootstrap gebruikt uitsluitend het bestaande schooldomein als herleidbare bron voor de 100 actieve accounts. Andere domeinen worden niet automatisch toegewezen. Nieuwe accounts moeten via het centrale gebruikersbeheer aan een school, bestuur of koepel worden gekoppeld.
+
+
+### Geïsoleerde preview voor Datawijsheid
+
+De releasekandidaat staat op `release/datawijsheid-preview` en wordt als Pages-preview gepubliceerd op:
+
+`https://release-datawijsheid-preview.sapoov-dashboard.pages.dev`
+
+Deze preview gebruikt de afzonderlijke EU-D1-database `sapoov-central-identity-preview`, waarin de bestaande organisatiecatalogus behouden blijft en de compatibiliteitstabellen voor het Datawijsheid-rechtenmodel zijn toegevoegd. De preview heeft een eigen Cloudflare Access-app en gebruikt uitsluitend het Richtpunt-domein. De productie-D1-database wordt niet door previewdeployments gewijzigd.
