@@ -155,11 +155,27 @@ export default {
       }catch{return new Response('De verbinding met de Vlaamse onderwijsdatabron is mislukt.',{status:502});}
     }
 
+    const datasetRowsMatch=path.match(/^\/api\/datawijsheid\/datasets\/([a-zA-Z0-9-]+)\/rows$/);
+    if(method==='GET'&&datasetRowsMatch){
+      const unitId=url.searchParams.get('organizationUnitId')||'',datasetId=datasetRowsMatch[1];
+      const access=unitId?await env.DB.prepare("SELECT enabled FROM user_application_access_scopes WHERE user_id=? AND application_id='datawijsheid' AND organization_unit_id=?").bind(user.id,unitId).first():null;
+      if(!superadmin&&(!access||Number(access.enabled)!==1))return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
+      const dataset=await env.DB.prepare(`WITH RECURSIVE tree(id) AS (SELECT ? UNION ALL SELECT child.id FROM organization_units child JOIN tree parent ON child.parent_id=parent.id WHERE child.active=1)
+        SELECT d.id,d.name,d.schema_json FROM datawijsheid_datasets d JOIN tree t ON t.id=d.owner_unit_id WHERE d.id=?`).bind(unitId,datasetId).first();
+      if(!dataset)return json({error:'Dataset niet gevonden binnen deze organisatiecontext.'},404);
+      const result=await env.DB.prepare(`WITH RECURSIVE tree(id) AS (SELECT ? UNION ALL SELECT child.id FROM organization_units child JOIN tree parent ON child.parent_id=parent.id WHERE child.active=1)
+        SELECT r.row_json,u.name AS organization_name FROM datawijsheid_rows r JOIN tree t ON t.id=r.organization_unit_id LEFT JOIN organization_units u ON u.id=r.organization_unit_id WHERE r.dataset_id=? ORDER BY u.name LIMIT 20000`).bind(unitId,datasetId).all();
+      const rows=(result.results||[]).map(item=>({...JSON.parse(item.row_json),__organization:item.organization_name||'Onbekend'}));
+      return json({dataset:{id:dataset.id,name:dataset.name},headers:JSON.parse(dataset.schema_json||'[]'),rows});
+    }
+
     if (path==='/api/datawijsheid/datasets' && method==='GET') {
       const unitId=url.searchParams.get('organizationUnitId')||'';
       const access=unitId?await env.DB.prepare("SELECT enabled FROM user_application_access_scopes WHERE user_id=? AND application_id='datawijsheid' AND organization_unit_id=?").bind(user.id,unitId).first():null;
       if(!superadmin&&(!access||Number(access.enabled)!==1))return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
-      const result=await env.DB.prepare("SELECT id,name,description,domain,source_name,period_label,aggregation_level,row_count,quality_status,created_at FROM datawijsheid_datasets WHERE owner_unit_id=? ORDER BY created_at DESC").bind(unitId).all();
+      const result=await env.DB.prepare(`WITH RECURSIVE tree(id) AS (SELECT ? UNION ALL SELECT child.id FROM organization_units child JOIN tree parent ON child.parent_id=parent.id WHERE child.active=1)
+        SELECT d.id,d.name,d.description,d.domain,d.source_name,d.period_label,d.aggregation_level,d.row_count,d.quality_status,d.created_at,u.name AS owner_name
+        FROM datawijsheid_datasets d JOIN tree t ON t.id=d.owner_unit_id LEFT JOIN organization_units u ON u.id=d.owner_unit_id ORDER BY d.created_at DESC`).bind(unitId).all();
       return json({datasets:result.results||[]});
     }
     if (path==='/api/datawijsheid/datasets' && method==='POST') {
