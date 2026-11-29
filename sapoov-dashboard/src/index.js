@@ -140,7 +140,7 @@ function csvCell(value) {
   const text=String(value??'');
   return /[",\r\n]/.test(text)?'"'+text.replace(/"/g,'""')+'"':text;
 }
-function filterCsvToSourceIds(input, allowedIds) {
+export function filterCsvToSourceIds(input, allowedIds) {
   if(!allowedIds.length)return null;
   const rows=parseCsvRows(input);
   if(!rows.length)return null;
@@ -153,7 +153,7 @@ function filterCsvToSourceIds(input, allowedIds) {
   const filtered=[rows[0],...rows.slice(1).filter(row=>allowed.has(String(row[index]??'').trim()))];
   return {csv:filtered.map(row=>row.map(csvCell).join(',')).join('\r\n'),rows:filtered.length-1,header:rows[0][index]};
 }
-function filterJsonToSourceIds(value, allowedIds, state={matched:0}) {
+export function filterJsonToSourceIds(value, allowedIds, state={matched:0}) {
   const allowed=new Set(allowedIds.map(String));
   const candidates=new Set(['instellingsnummer','nummerinstelling','instellingnummer','schoolnummer','instellingscode','instellingid','nummeronderwijsinstelling']);
   const metadataKeys=new Set(['context','type','total','count','page','pagesize','limit','offset','next','previous','status','success','version','links']);
