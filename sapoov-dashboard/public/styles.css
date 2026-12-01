@@ -68,8 +68,12 @@ html,body{height:100%;overflow:hidden}
 .matrix-panel .muted{max-width:1000px}
 
 /* Rechtenmatrix: vaste, niet-inklappende hiërarchische kruistabel */
-.context-picker{display:grid;grid-template-columns:minmax(220px,420px);gap:6px;margin:12px 0 18px;padding:14px;background:#fff;border:1px solid #e8e7e1}
-.context-picker label{font-size:12px;font-weight:600}.context-picker small{font-size:11px;color:#777}
+.context-picker{display:grid;grid-template-columns:1fr;gap:12px;margin:12px 0 18px;padding:16px;background:#fff;border:1px solid #e8e7e1}
+.context-picker-heading{display:grid;gap:5px}.context-picker-heading strong{font-size:14px;font-weight:700}.context-picker-heading small,.context-picker-foot{font-size:11px;color:#777;line-height:1.45}
+.context-picker-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.context-picker-field{display:grid;gap:6px;min-width:0;font-size:12px;font-weight:600}
+.context-picker-field .field:disabled{opacity:.55;cursor:not-allowed;background:#f7f7f5}
+.context-picker-foot{display:block}
 .matrix-actions,.matrix-collapse{display:none!important}
 .rights-matrix thead th{position:sticky;white-space:nowrap;height:32px;max-height:32px;padding:5px 7px;overflow:hidden;text-overflow:ellipsis}
 .rights-matrix thead tr:nth-child(1) th{top:0}
@@ -87,7 +91,7 @@ html,body{height:100%;overflow:hidden}
 .rights-matrix .matrix-subhead{min-width:48px;max-width:90px;white-space:normal;font-size:9px}
 .rights-matrix .matrix-check{min-width:34px;padding:5px 4px}
 .rights-matrix .matrix-user-head,.rights-matrix .matrix-user{min-width:190px}
-@media(max-width:700px){.context-picker{grid-template-columns:1fr}.rights-matrix .matrix-user-head,.rights-matrix .matrix-user{min-width:145px}}
+@media(max-width:700px){.context-picker-grid{grid-template-columns:1fr}.rights-matrix .matrix-user-head,.rights-matrix .matrix-user{min-width:145px}}
 
 /* Rebuild production Pages runtime with the current central identity configuration. */
 

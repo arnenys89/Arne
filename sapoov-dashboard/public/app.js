@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const iconSvg = icon => { const paths = {"shopping-cart":"<path d=\"M3 4h2l2.5 12h11L21 8H6\"/><circle cx=\"10\" cy=\"20\" r=\"1.5\"/><circle cx=\"18\" cy=\"20\" r=\"1.5\"/><path d=\"M9 11h9\"/>","calendar":"<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M7 3v4m10-4v4M3 10h18M7 14h3m3 0h4m-10 3h3\"/>","graduation-cap":"<path d=\"m2 9 10-5 10 5-10 5z\"/><path d=\"M6 11v5c3 3 9 3 12 0v-5m4-2v7\"/>","calendar-check":"<rect x=\"3\" y=\"5\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M7 3v4m10-4v4M3 10h18m4 5 2 2 4-5\"/>","book-open":"<path d=\"M3 5c4-1 7 0 9 2v13c-2-2-5-3-9-2zM21 5c-4-1-7 0-9 2v13c2-2 5-3 9-2z\"/>","layout-dashboard":"<rect x=\"3\" y=\"3\" width=\"8\" height=\"8\" rx=\"1\"/><rect x=\"13\" y=\"3\" width=\"8\" height=\"5\" rx=\"1\"/><rect x=\"13\" y=\"10\" width=\"8\" height=\"11\" rx=\"1\"/><rect x=\"3\" y=\"13\" width=\"8\" height=\"8\" rx=\"1\"/>","network":"<circle cx=\"12\" cy=\"12\" r=\"3\"/><circle cx=\"4\" cy=\"4\" r=\"2\"/><circle cx=\"20\" cy=\"4\" r=\"2\"/><circle cx=\"4\" cy=\"20\" r=\"2\"/><circle cx=\"20\" cy=\"20\" r=\"2\"/><path d=\"m10 10-4-4m8 4 4-4m-8 8-4 4m8-4 4 4\"/>","clipboard-list":"<rect x=\"5\" y=\"4\" width=\"14\" height=\"17\" rx=\"2\"/><path d=\"M9 4V2h6v2M9 10h6m-6 4h6m-6 4h4\"/>","compass":"<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"m15.5 8.5-2.5 6-6 2.5 2.5-6z\"/>","printer":"<path d=\"M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2\"/><path d=\"M6 14h12v7H6z\"/><path d=\"M18 12h.01\"/>"}; const path = paths[icon] || '<circle cx="12" cy="12" r="8"/><path d="M12 8v8m-4-4h8"/>'; return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg>'; };
-let me=null, dashboardShortcuts=[],shortcutOptions=null,editingShortcut=null, users=[], dashboardApps=[], adminApps=[], roles=[], assignments=[], organizationUnits=[], accessScopes=[], roleScopes=[], sourceMappings=[], membershipRows=[], selectedOrganizationUnit=null, availableContexts=[], education={classes:[],campuses:[],school_years:[]}, personnel=[], students=[], selectedApp='', selectedUser='', editingRole=null;
+let me=null, dashboardShortcuts=[],shortcutOptions=null,editingShortcut=null, users=[], dashboardApps=[], allDashboardApps=[], adminApps=[], roles=[], assignments=[], organizationUnits=[], accessScopes=[], roleScopes=[], sourceMappings=[], membershipRows=[], selectedOrganizationUnit=null, availableContexts=[], contextPath={koepel:'',schoolbestuur:'',school:'',locatie:''}, education={classes:[],campuses:[],school_years:[]}, personnel=[], students=[], selectedApp='', selectedUser='', editingRole=null;
 async function api(path,options={}) {
  const response=await fetch(path,{...options,headers:{'accept':'application/json','content-type':'application/json',...(options.headers||{})}});
  const data=await response.json().catch(()=>({}));
@@ -162,54 +162,97 @@ function renderStudents(){
  updateEnrolClasses();
 }
 function updateEnrolClasses(){const y=$('enrol-year').value;$('enrol-class').innerHTML='<option value="">Selecteer klas</option>'+(students.classes||[]).filter(c=>c.school_year_id===y).map(c=>'<option value="'+esc(c.id)+'">'+esc(c.campus_name+' · '+c.class_code)+'</option>').join('');}
+const contextLevels=[
+ {type:'koepel',label:'Koepel',placeholder:'Kies een koepel…'},
+ {type:'schoolbestuur',label:'Schoolbestuur',placeholder:'Kies een schoolbestuur…'},
+ {type:'school',label:'School',placeholder:'Kies een school…'},
+ {type:'locatie',label:'Locatie',placeholder:'Kies een locatie…'}
+];
+function renderContextDropdowns(){
+ contextLevels.forEach((level,index)=>{
+  const select=$('context-'+level.type);
+  const parentId=index===0?'':contextPath[contextLevels[index-1].type];
+  const ready=index===0||Boolean(parentId);
+  const options=availableContexts.filter(unit=>unit.unit_type===level.type&&(index===0?!unit.parent_id:unit.parent_id===parentId));
+  select.innerHTML='<option value="">'+(ready?level.placeholder:'Selecteer eerst '+contextLevels[index-1].label.toLowerCase()+'…')+'</option>'+
+   options.map(unit=>'<option value="'+esc(unit.id)+'">'+esc(unit.name)+'</option>').join('');
+  select.value=contextPath[level.type]||'';
+  select.disabled=!ready||options.length===0;
+ });
+}
 function contextUrl(target){const u=new URL(target,window.location.origin);if(selectedOrganizationUnit)u.searchParams.set('organizationUnitId',selectedOrganizationUnit.id);return u.href;}
 function applyContextToLinks(){document.querySelectorAll('.sapoov-side-link').forEach(link=>{const base=link.dataset.baseHref||link.getAttribute('href');if(!link.dataset.baseHref)link.dataset.baseHref=base;link.href=selectedOrganizationUnit?contextUrl(base):base;});}
 function renderApps(){
  const needsContext=!selectedOrganizationUnit;
  if(needsContext&&!me?.superadmin){
-  $('apps').innerHTML='<div class="message">Kies eerst de organisatiecontext waarin je wilt werken.</div>';applyContextToLinks();return;
+  $('apps').innerHTML='<div class="message">Kies eerst een organisatiecontext. Je kunt stoppen op koepel-, bestuurs-, school- of locatieniveau.</div>';applyContextToLinks();return;
  }
  $('apps').innerHTML=dashboardApps.map(a=>{
   const internal=['werkplekreservatie','beleidskompas','datawijsheid','drukkerij'].includes(a.id);
   const target=a.id==='werkplekreservatie'?'/werkplekreservatie':a.id==='beleidskompas'?'/beleidskompas':a.id==='datawijsheid'?'/datawijsheid':a.id==='drukkerij'?'/drukkerij':(a.url||'#');
-  return `<a class="app" data-app-target="${esc(target)}" href="${needsContext?'#':esc(contextUrl(target))}" ${needsContext?'aria-label="'+esc(a.name)+' — kies eerst een organisatiecontext"':(internal?'':'target="_blank" rel="noopener noreferrer"')}><span class="app-icon">${iconSvg(a.icon)}</span><h3>${esc(a.name)}</h3><p>${esc(a.description)}</p>${needsContext?'<small>Kies een school of bestuur om te openen</small>':''}</a>`;
- }).join('')||'<div class="message">Er zijn momenteel geen actieve toepassingen beschikbaar.</div>';
+  return `<a class="app" data-app-target="${esc(target)}" href="${needsContext?'#':esc(contextUrl(target))}" ${needsContext?'aria-label="'+esc(a.name)+' — kies eerst een organisatiecontext"':(internal?'':'target="_blank" rel="noopener noreferrer"')}><span class="app-icon">${iconSvg(a.icon)}</span><h3>${esc(a.name)}</h3><p>${esc(a.description)}</p>${needsContext?'<small>Kies een organisatiecontext om te openen</small>':''}</a>`;
+ }).join('')||'<div class="message">Er zijn momenteel geen actieve toepassingen beschikbaar binnen deze organisatiecontext.</div>';
  applyContextToLinks();
 }
 async function selectOrganizationContext(unitId){
  const data=await api('/api/me?organizationUnitId='+encodeURIComponent(unitId));
- me=data;selectedOrganizationUnit=data.selectedOrganizationUnit;dashboardApps=data.applications;assignments=data.assignments;
- $('organization-context').value=unitId;$('message').textContent='Actieve organisatiecontext: '+selectedOrganizationUnit.name+'.';renderApps();await loadShortcuts();
+ me=data;selectedOrganizationUnit=data.selectedOrganizationUnit;dashboardApps=data.applications||[];assignments=data.assignments||[];
+ $('message').textContent='Actieve organisatiecontext: '+selectedOrganizationUnit.name+'.';renderApps();await loadShortcuts();
+}
+async function applyContextLevel(type){
+ const index=contextLevels.findIndex(level=>level.type===type);
+ for(let i=index+1;i<contextLevels.length;i++)contextPath[contextLevels[i].type]='';
+ renderContextDropdowns();
+ const selectedId=contextPath[type]||[...contextLevels.slice(0,index)].reverse().map(level=>contextPath[level.type]).find(Boolean)||'';
+ try{
+  if(selectedId){
+   await selectOrganizationContext(selectedId);
+   if(pendingAppTarget){const target=pendingAppTarget;pendingAppTarget='';window.location.assign(contextUrl(target));}
+  }else{
+   selectedOrganizationUnit=null;dashboardApps=me?.superadmin?allDashboardApps:[];
+   $('message').textContent=me?.superadmin
+    ?'Superadministrator: alle actieve modules zijn zichtbaar. Kies een organisatiecontext; je kunt op elk niveau stoppen.'
+    :'Kies de organisatiecontext waarin je wilt werken. Je gegevens blijven beperkt tot je organisatiebinding en toepassingsrechten.';
+   renderApps();await loadShortcuts();
+  }
+ }catch(error){notice(error.message,true);}
 }
 async function start(){
  try{
-  const data=await api('/api/me');me=data;$('identity').textContent=(data.user.display_name||data.user.email)+' · '+data.user.email+' · '+(data.superadmin?'Superadmin':'Standaardaccount');availableContexts=data.contexts||[];
-  $('organization-context').innerHTML='<option value="">Kies een organisatiecontext…</option>'+availableContexts.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+' · '+esc(({koepel:'Koepel',schoolbestuur:'Schoolbestuur',school:'School',locatie:'Campus/vestiging'}[x.unit_type]||x.unit_type))+'</option>').join('');
-  $('context-picker').classList.toggle('hidden',availableContexts.length===0);
-  if(availableContexts.length===1){$('context-picker').classList.remove('hidden');await selectOrganizationContext(availableContexts[0].id);}
-  else if(availableContexts.length>1){
-   selectedOrganizationUnit=null;
-   if(data.superadmin){dashboardApps=data.applications||[];$('message').textContent='Superadministrator: alle actieve modules van alle besturen en scholen zijn zichtbaar. Kies een organisatiecontext om een module te openen.';}
-   else{$('message').textContent='Kies de organisatiecontext waarin je wilt werken. Je ziet de bovenliggende niveaus en de onderliggende niveaus binnen je toegewezen organisatiebereik. Gegevens van andere scholen blijven afgeschermd.';dashboardApps=[];}
+  const data=await api('/api/me');me=data;allDashboardApps=data.applications||[];
+  $('identity').textContent=(data.user.display_name||data.user.email)+' · '+data.user.email+' · '+(data.superadmin?'Superadmin':'Standaardaccount');
+  availableContexts=data.contexts||[];contextPath={koepel:'',schoolbestuur:'',school:'',locatie:''};
+  renderContextDropdowns();$('context-picker').classList.toggle('hidden',availableContexts.length===0);
+  if(data.superadmin){
+   dashboardApps=allDashboardApps;
+   $('message').textContent='Superadministrator: alle actieve modules zijn zichtbaar. Kies een koepel, schoolbestuur, school of locatie. Je kunt op elk niveau stoppen.';
    renderApps();
+  }else if(availableContexts.length){
+   dashboardApps=[];
+   $('message').textContent='Kies de organisatiecontext waarin je wilt werken. De keuzelijst toont alleen niveaus binnen je toegewezen organisatiebereik. Je kunt op elk niveau stoppen.';
+   renderApps();
+  }else{
+   $('message').textContent='Er is nog geen globale organisatiebinding aan je account gekoppeld. Laat de superadmin je verbinden met de juiste school, het juiste bestuur of de koepel.';
+   dashboardApps=[];renderApps();
   }
-  else if(data.superadmin){selectedOrganizationUnit=null;dashboardApps=data.applications||[];$('message').textContent='Superadministrator: alle actieve modules zijn zichtbaar. Kies een organisatiecontext om een module te openen.';renderApps();}
-  else{$('message').textContent='Er is nog geen globale organisatiebinding aan je account gekoppeld. Laat de superadmin je verbinden met de juiste school, het juiste bestuur of de koepel.';dashboardApps=[];renderApps();}
   await loadShortcuts();
   if(data.superadmin){
    $('admin').classList.remove('hidden');$('admin-nav').classList.remove('hidden');
    try{await loadAdmin();}
    catch(adminError){notice('Het dashboard is geladen, maar het gebruikersbeheer kon niet volledig worden geladen: '+adminError.message,true);}
-   if(Array.isArray(data.applications))dashboardApps=data.applications;
    renderApps();
   }
  }catch(error){notice(error.message,true);$('message').textContent='Dashboardinitialisatie onvolledig: '+error.message;if(dashboardApps.length)renderApps();}
 }
 let pendingAppTarget='';
-$('organization-context').addEventListener('change',async e=>{if(!e.target.value){selectedOrganizationUnit=null;if(me?.superadmin){dashboardApps=me.applications||dashboardApps;}else{dashboardApps=[];}renderApps();await loadShortcuts();return;}try{await selectOrganizationContext(e.target.value);if(pendingAppTarget){const target=pendingAppTarget;pendingAppTarget='';window.location.assign(contextUrl(target));}}catch(error){notice(error.message,true);}});
-$('apps').addEventListener('click',e=>{const card=e.target.closest('[data-app-target]');if(!card||selectedOrganizationUnit)return;e.preventDefault();pendingAppTarget=card.dataset.appTarget;$('context-picker').classList.remove('hidden');$('message').textContent='Kies een organisatiecontext binnen je toegewezen bereik. Bovenliggende niveaus tonen uitsluitend gegevens binnen je eigen bereik. Daarna opent de gekozen toepassing automatisch.';$('context-picker').scrollIntoView({behavior:'smooth',block:'center'});$('organization-context').focus();});
-
-$('admin-nav').addEventListener('click',()=>{$('admin').scrollIntoView({behavior:'smooth'});});
+contextLevels.forEach(level=>$('context-'+level.type).addEventListener('change',()=>applyContextLevel(level.type)));
+$('apps').addEventListener('click',e=>{
+ const card=e.target.closest('[data-app-target]');if(!card||selectedOrganizationUnit)return;
+ e.preventDefault();pendingAppTarget=card.dataset.appTarget;
+ $('context-picker').classList.remove('hidden');
+ $('message').textContent='Kies de organisatiecontext waarin je de toepassing wilt openen. Je kunt stoppen op elk niveau.';
+ $('context-picker').scrollIntoView({behavior:'smooth',block:'center'});$('context-koepel').focus();
+});$('admin-nav').addEventListener('click',()=>{$('admin').scrollIntoView({behavior:'smooth'});});
 $('matrix-search').addEventListener('input',renderRightsMatrix);
 $('rights-matrix').addEventListener('change',async e=>{
  const input=e.target.closest('input[data-org-access],input[data-org-role]');if(!input)return;

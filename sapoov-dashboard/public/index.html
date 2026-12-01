@@ -19,7 +19,16 @@
 <main class="wrap">
 <section class="intro"><h1>Welkom bij <abbr title="Smart Apps voor Provinciaal Onderwijs Oost-Vlaanderen" tabindex="0">SAPOOV</abbr></h1></section>
 <div id="message" class="message">Je beveiligde sessie wordt gecontroleerd…</div><div id="notice" class="notice" role="status"></div>
-<section id="context-picker" class="context-picker hidden"><label for="organization-context">Actieve organisatiecontext</label><select id="organization-context" class="field"><option value="">Kies een organisatiecontext…</option></select><small>Je globale organisatiebinding begrenst de contexten; toepassingsrechten worden daarbinnen gecontroleerd.</small></section>
+<section id="context-picker" class="context-picker hidden">
+ <div class="context-picker-heading"><strong>Actieve organisatiecontext</strong><small>Maak je selectie stap voor stap. Je hoeft niet tot op locatieniveau te gaan: je kunt stoppen bij de koepel, het schoolbestuur, de school of de locatie.</small></div>
+ <div class="context-picker-grid">
+  <label class="context-picker-field" for="context-koepel">1. Koepel<select id="context-koepel" class="field"><option value="">Kies een koepel…</option></select></label>
+  <label class="context-picker-field" for="context-schoolbestuur">2. Schoolbestuur<select id="context-schoolbestuur" class="field" disabled><option value="">Selecteer eerst een koepel…</option></select></label>
+  <label class="context-picker-field" for="context-school">3. School<select id="context-school" class="field" disabled><option value="">Selecteer eerst een schoolbestuur…</option></select></label>
+  <label class="context-picker-field" for="context-locatie">4. Locatie<select id="context-locatie" class="field" disabled><option value="">Selecteer eerst een school…</option></select></label>
+ </div>
+ <small class="context-picker-foot">Je globale organisatiebinding begrenst de contexten; toepassingsrechten worden daarbinnen gecontroleerd.</small>
+</section>
 <section id="apps" class="apps"></section>
 <section id="shortcuts" class="shortcut-workspace">
  <div class="shortcut-heading"><div><p class="eyebrow">PERSOONLIJKE EN GEDEELDE LINKS</p><h2>Snelkoppelingen</h2><p class="muted">Externe websites die voor jou, een team, een school, bestuur of koepel beschikbaar zijn.</p></div><button id="shortcut-new" class="primary-btn">Snelkoppeling toevoegen</button></div>
