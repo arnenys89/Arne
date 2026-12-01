@@ -118,5 +118,5 @@ body.sapoov-sidebar-collapsed .wrap,body.sapoov-sidebar-collapsed+footer{margin-
 <script>
 (()=>{const key='sapoov.dashboard.sidebar.collapsed';const btn=document.getElementById('sapoov-sidebar-toggle');if(!btn)return;const apply=collapsed=>{document.body.classList.toggle('sapoov-sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',String(!collapsed));btn.setAttribute('aria-label',collapsed?'Zijbalk uitklappen':'Zijbalk inklappen');btn.querySelector('[aria-hidden]').textContent=collapsed?'›':'‹';btn.querySelector('.sapoov-toggle-copy').textContent=collapsed?'Zijbalk uitklappen':'Zijbalk inklappen'};let collapsed=false;try{collapsed=localStorage.getItem(key)==='1'}catch(e){}apply(collapsed);btn.addEventListener('click',()=>{collapsed=!document.body.classList.contains('sapoov-sidebar-collapsed');apply(collapsed);try{localStorage.setItem(key,collapsed?'1':'0')}catch(e){}})})();
 </script>
-<script src="/app.js?v=snelkoppelingen-20261129"></script>
+<script src="/app.js?v=rolecount-fix-20261201"></script>
 </body></html>
