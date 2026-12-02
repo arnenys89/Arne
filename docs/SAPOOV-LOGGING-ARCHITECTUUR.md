@@ -21,6 +21,19 @@ De logging-Worker gebruikt dezelfde Cloudflare Access JWT-validatie als de centr
 
 Beta-hosts zijn uitdrukkelijk uitgesloten.
 
+## Beheerdersinterface
+
+- URL: `https://www.sapoov.be/technisch-logboek`
+- Worker: `sapoov-logging-ui`
+- Route: `www.sapoov.be/technisch-logboek*`
+- De pagina haalt uitsluitend de beveiligde logging-API op; autorisatie op de gegevens gebeurt server-side door `sapoov-logging`.
+
+## Cloudflare Observability
+
+Voor de actieve productie-Workers is Cloudflare Observability ingeschakeld met 100% sampling voor requests, traces en logs, invocation logs, persistente opslag, real-time Issues en redactie van querystrings. Dit werd via de Worker Script Settings ingesteld, zonder de applicatiecode te wijzigen. Beta-Workers zijn uitgesloten.
+
+Ingeschakelde Workers: `sapoov`, `sapoov-identity-api`, `sapoov-activiteitenplatform`, `sapoov-bestelplatform-api`, `sapoov-bestelplatform-gateway`, `sapoov-datawijsheid-router`, `sapoov-doelennetwerk`, `sapoov-werkplekreservatie-frontend`, `sapoov-professionalisering-frontend`, `calendar-bridge`, `sapoov-ai`, `richtpunt-werkplekreservatie`, `richtpunt-werkplekreservatie-agenda` en `richtpunt-werkplekreservatie-v2`.
+
 ## API
 
 - `GET /api/logging/health`: gecontroleerde status van de loggingservice.
