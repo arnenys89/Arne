@@ -52,7 +52,7 @@ Ingeschakelde Workers: `sapoov`, `sapoov-identity-api`, `sapoov-activiteitenplat
 Ernstniveaus: `debug`, `info`, `warning`, `error`, `critical`.  
 Categorieën: `frontend`, `backend`, `api`, `network`, `performance`, `security`, `deployment`, `system`.
 
-De browserclient registreert JavaScript-fouten, niet-afgevangen Promise-fouten, mislukte netwerkverzoeken, HTTP-responsen vanaf 400 en trage paginaladingen. De client registreert geen formulierinhoud of request bodies. Berichten en stacks worden begrensd en eenvoudige patronen voor tokens/wachtwoorden worden geredigeerd. De actor wordt intern gekoppeld; de e-mail wordt in het logrecord gehasht.
+De browserclient registreert JavaScript-fouten, niet-afgevangen Promise-fouten, mislukte netwerkverzoeken, HTTP-responsen vanaf 400 en trage paginaladingen. De client registreert geen formulierinhoud of request bodies. Berichten en stacks worden begrensd; patronen voor tokens, wachtwoorden, e-mailadressen en Belgische rijksregisternummers worden geredigeerd. De actor wordt intern gekoppeld; de e-mail wordt in het logrecord gehasht.
 
 ## Reeds gekoppelde frontendpagina's
 
