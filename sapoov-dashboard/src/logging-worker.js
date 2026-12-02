@@ -18,7 +18,7 @@ const apps=new Set(["dashboard","aanmelden","bestelplatform","professionaliserin
 const levels=new Set(["debug","info","warning","error","critical"]),cats=new Set(["frontend","backend","api","network","performance","security","deployment","system"]);
 async function readJson(req){try{return await req.json()}catch{return null}}
 async function getActor(env,identity){const u=await env.DB.prepare("SELECT id,email,status FROM users WHERE lower(email)=?").bind(identity.email).first();return u&&u.status==="active"?u:null;}
-async function isAdmin(env,user){const r=await env.DB.prepare("SELECT 1 AS ok FROM user_app_roles x JOIN roles r ON r.id=x.role_id WHERE x.user_id=? AND r.id IN ('superadmin','richtpunt-dashboard-administrator') LIMIT 1").bind(user.id).first();return Boolean(r);}
+async function isAdmin(env,user){if((env.SUPERADMIN_EMAILS||"").split(",").map(x=>x.trim().toLowerCase()).includes(String(user.email||"").toLowerCase()))return true;const r=await env.DB.prepare("SELECT 1 AS ok FROM user_app_roles x JOIN roles r ON r.id=x.role_id WHERE x.user_id=? AND r.id IN ('superadmin','richtpunt-dashboard-administrator') LIMIT 1").bind(user.id).first();return Boolean(r);}
 export default {async fetch(request,env){
  const url=new URL(request.url),path=url.pathname,method=request.method;if(!path.startsWith("/api/logging/"))return json({error:"Niet gevonden."},404);
  const identity=await authenticate(request,env);if(!identity)return json({error:"Beveiligde SAPOOV-aanmelding vereist."},401);
