@@ -9,7 +9,7 @@
     "/schoolwerkplan": "schoolwerkplan", "/schoolreglementen": "schoolreglementen"
   };
   const path = location.pathname.split("/").slice(0, 2).join("/") || "/";
-  const applicationId = document.documentElement.dataset.sapoovApp || appByPath[path] || "dashboard";
+  const hostApp = location.hostname.startsWith("professionalisering.") ? "professionalisering" : location.hostname.startsWith("aanmelden.") ? "aanmelden" : "";\n  const applicationId = document.documentElement.dataset.sapoovApp || hostApp || appByPath[path] || "dashboard";
   const send = (severity, category, message, stack, context = {}) => {
     try {
       const event = {
