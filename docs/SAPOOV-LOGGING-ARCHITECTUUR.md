@@ -51,7 +51,7 @@ De scriptverwijzing naar `/api/logging/client.js` is toegevoegd aan:
 - Aanmelden
 - Professionalisering
 
-De bijbehorende Pages-deployments werden voor de gewijzigde productiepagina's als geslaagd gerapporteerd. De aparte Professionalisering-deployment is eveneens als geslaagd gerapporteerd.
+De Pages-deployments voor de gewijzigde dashboard-, bestelplatform- en Beleidskompas-pagina's zijn als geslaagd gerapporteerd. De eerste aanmeld- en Professionalisering-deployments zijn geslaagd; de recentste commits met de expliciete app-identificatie waren bij de laatste controle nog in verwerking. Doelennetwerk en Calendar Bridge zijn nog niet als live geïnstrumenteerd bevestigd.
 
 ## Belangrijke resterende integratiestappen
 
