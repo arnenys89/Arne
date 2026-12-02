@@ -244,7 +244,7 @@ async function start(){
  }catch(error){notice(error.message,true);$('message').textContent='Dashboardinitialisatie onvolledig: '+error.message;if(dashboardApps.length)renderApps();}
 }
 let pendingAppTarget='';
-contextLevels.forEach(level=>$('context-'+level.type).addEventListener('change',()=>applyContextLevel(level.type)));
+contextLevels.forEach(level=>$('context-'+level.type).addEventListener('change',()=>{contextPath[level.type]=$('context-'+level.type).value;applyContextLevel(level.type);}));
 $('apps').addEventListener('click',e=>{
  const card=e.target.closest('[data-app-target]');if(!card||selectedOrganizationUnit)return;
  e.preventDefault();pendingAppTarget=card.dataset.appTarget;
