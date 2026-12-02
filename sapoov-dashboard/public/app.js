@@ -237,9 +237,8 @@ async function start(){
   }
   await loadShortcuts();
   if(data.superadmin){
-   $('admin').classList.remove('hidden');$('admin-nav').classList.remove('hidden');
-   try{await loadAdmin();}
-   catch(adminError){notice('Het dashboard is geladen, maar het gebruikersbeheer kon niet volledig worden geladen: '+adminError.message,true);}
+   $('admin-nav').classList.remove('hidden');
+   $('admin').classList.add('hidden');
    renderApps();
   }
  }catch(error){notice(error.message,true);$('message').textContent='Dashboardinitialisatie onvolledig: '+error.message;if(dashboardApps.length)renderApps();}
@@ -252,7 +251,19 @@ $('apps').addEventListener('click',e=>{
  $('context-picker').classList.remove('hidden');
  $('message').textContent='Kies de organisatiecontext waarin je de toepassing wilt openen. Je kunt stoppen op elk niveau.';
  $('context-picker').scrollIntoView({behavior:'smooth',block:'center'});$('context-koepel').focus();
-});$('admin-nav').addEventListener('click',()=>{$('admin').scrollIntoView({behavior:'smooth'});});
+});let adminLoaded=false,adminLoading=false;
+$('admin-nav').addEventListener('click',async()=>{
+ if(!me?.superadmin)return;
+ $('admin').classList.remove('hidden');
+ $('admin').scrollIntoView({behavior:'smooth',block:'start'});
+ if(adminLoaded||adminLoading)return;
+ adminLoading=true;
+ $('admin-nav').disabled=true;
+ notice('Beheergegevens worden geladen…');
+ try{await loadAdmin();adminLoaded=true;notice('Beheergegevens geladen.');}
+ catch(error){notice('Het beheer kon niet volledig worden geladen: '+error.message,true);}
+ finally{adminLoading=false;$('admin-nav').disabled=false;}
+});
 $('matrix-search').addEventListener('input',renderRightsMatrix);
 $('rights-matrix').addEventListener('change',async e=>{
  const input=e.target.closest('input[data-org-access],input[data-org-role]');if(!input)return;
