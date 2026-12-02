@@ -1,7 +1,7 @@
 # SAPOOV — technisch logboek en foutmonitoring
 
-**Productie:** `www.sapoov.be`  
-**Status:** centrale logginglaag actief; frontend-instrumentatie gedeeltelijk uitgerold.
+**Productie:** `sapoov.be` (beheerdersinterface) en de actieve SAPOOV-hosts  
+**Status:** centrale logginglaag en Cloudflare Observability actief; browserintegratie gedeeltelijk uitgerold.
 
 ## Architectuur
 
@@ -9,13 +9,14 @@
 - Productie-D1: `sapoov-central-identity` (`2c1c8a88-bd61-4238-a5b1-2cab0b0baa4e`)
 - Workerbroncode: `sapoov-dashboard/src/logging-worker.js`
 - Browserclient: `sapoov-dashboard/public/sapoov-logging.js`
-- D1-migratie: `sapoov-dashboard/migrations/0015_technical_logging.sql`
+- D1-migraties: `sapoov-dashboard/migrations/0015_technical_logging.sql` en `0016_logging_ingest_rate_limit.sql`
 
-De logging-Worker gebruikt dezelfde Cloudflare Access JWT-validatie als de centrale SAPOOV-omgeving en zoekt de ingelogde gebruiker op in de centrale `users`-tabel. Alleen actieve SAPOOV-gebruikers kunnen gebeurtenissen insturen. Alleen gebruikers met `superadmin` of `richtpunt-dashboard-administrator` kunnen loggegevens uitlezen.
+De logging-Worker gebruikt dezelfde Cloudflare Access JWT-validatie als de centrale SAPOOV-omgeving en zoekt de ingelogde gebruiker op in de centrale `users`-tabel. De browserclient kan beperkte, gesaneerde foutgegevens insturen vanaf SAPOOV-hosts. Niet-geauthenticeerde browser-ingestie is beperkt tot 60 verzoeken per IP per minuut en maximaal 20 gebeurtenissen per aanvraag. Indien een Access-identiteit aanwezig is, wordt de gebruiker intern gekoppeld. De uitlees-API is uitsluitend toegankelijk voor de superadministrator en de bestaande rol `richtpunt-dashboard-administrator`.
 
 ## Routes
 
-- `www.sapoov.be/api/logging/*`
+- `www.sapoov.be/api/logging/*` (browser-ingestie)
+- `sapoov.be/api/logging/*` (beveiligde beheerders-API)
 - `professionalisering.sapoov.be/api/logging/*`
 - `aanmelden.sapoov.be/api/logging/*`
 
@@ -23,9 +24,9 @@ Beta-hosts zijn uitdrukkelijk uitgesloten.
 
 ## Beheerdersinterface
 
-- URL: `https://www.sapoov.be/technisch-logboek`
+- URL: `https://sapoov.be/technisch-logboek`
 - Worker: `sapoov-logging-ui`
-- Route: `www.sapoov.be/technisch-logboek*`
+- Route: `sapoov.be/technisch-logboek*`
 - De pagina haalt uitsluitend de beveiligde logging-API op; autorisatie op de gegevens gebeurt server-side door `sapoov-logging`.
 
 ## Cloudflare Observability
@@ -46,6 +47,7 @@ Ingeschakelde Workers: `sapoov`, `sapoov-identity-api`, `sapoov-activiteitenplat
 
 - `sapoov_technical_logs`: technische gebeurtenissen en foutmeldingen.
 - `sapoov_log_alert_state`: telling en laatste registratietijd van foutfingerprints.
+- `sapoov_log_ingest_limits`: tijdelijke IP-hash-gebaseerde limieten voor browser-ingestie.
 
 Ernstniveaus: `debug`, `info`, `warning`, `error`, `critical`.  
 Categorieën: `frontend`, `backend`, `api`, `network`, `performance`, `security`, `deployment`, `system`.
@@ -64,7 +66,7 @@ De scriptverwijzing naar `/api/logging/client.js` is toegevoegd aan:
 - Aanmelden
 - Professionalisering
 
-De Pages-deployments voor de gewijzigde dashboard-, bestelplatform- en Beleidskompas-pagina's zijn als geslaagd gerapporteerd. De eerste aanmeld- en Professionalisering-deployments zijn geslaagd; de recentste commits met de expliciete app-identificatie waren bij de laatste controle nog in verwerking. Doelennetwerk en Calendar Bridge zijn nog niet als live geïnstrumenteerd bevestigd.
+De dashboarddeployment met de beheerlink is als geslaagd bevestigd. De eerdere gewijzigde frontendpagina's voor Bestelplatform, Beleidskompas, Aanmelden en Professionalisering werden eveneens uitgerold. De integratie in Doelennetwerk en Calendar Bridge is nog niet end-to-end bevestigd.
 
 ## Belangrijke resterende integratiestappen
 
