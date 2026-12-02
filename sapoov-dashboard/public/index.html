@@ -13,7 +13,7 @@
 <div class="sapoov-side-label">DASHBOARD</div>
 <a class="sapoov-side-link active" href="#apps" title="Toepassingen"><span class="sapoov-nav-icon" aria-hidden="true">▦</span><span class="sapoov-nav-copy">Toepassingen</span></a>
 <a class="sapoov-side-link" href="#shortcuts" title="Snelkoppelingen"><span class="sapoov-nav-icon" aria-hidden="true">↗</span><span class="sapoov-nav-copy">Snelkoppelingen</span></a>
-<a class="sapoov-side-link" href="#admin" title="Gebruikersbeheer"><span class="sapoov-nav-icon" aria-hidden="true">⚙</span><span class="sapoov-nav-copy">Gebruikersbeheer</span></a>
+<a class="sapoov-side-link" href="#admin" id="admin-nav" title="Beheer" aria-label="Beheer"><span class="sapoov-nav-icon" aria-hidden="true">⚙</span><span class="sapoov-nav-copy">Beheer</span></a>
 <div class="sapoov-side-foot">PROVINCIAAL ONDERWIJS<br>OOST-VLAANDEREN</div></aside>
 <header class="top"><a class="brand" href="/" aria-label="Provinciaal Onderwijs Oost-Vlaanderen"><img class="brand-logo" src="/poov-logo.svg" alt="Provinciaal Onderwijs Oost-Vlaanderen"></a><div id="identity" class="identity">Beveiligde omgeving</div></header>
 <main class="wrap">
@@ -54,7 +54,7 @@
 </section>
 <section id="admin" class="admin hidden">
  <div class="section-head"><div><p class="eyebrow">CENTRAAL BEHEER</p><h2>Gebruikersbeheer</h2><p class="muted">Beheer centraal wie toegang heeft tot welke toepassing en welke rechten daarbij horen.</p></div></div>
- <div class="workspace-nav"><button id="admin-nav" class="workspace-tab hidden">Gebruikersbeheer</button><span class="workspace-note">Alleen de centrale superadministrator kan rechten wijzigen.</span></div>
+ <div class="workspace-nav"><span class="workspace-note">Alleen de centrale superadministrator kan rechten wijzigen.</span></div>
  <section class="panel matrix-panel">
   <div class="panel-heading"><div><p class="eyebrow">CENTRALE TOEGANGSCONTROLE</p><h3>Rechtenmatrix</h3></div></div>
   <p class="muted">Elke rij is een gebruiker. De organisatiebinding van de gebruiker (apart paneel hieronder) legt het maximale bereik vast. De vinkjes in deze matrix bepalen de aanvullende toegang en rollen per toepassing. De effectieve scope is steeds de doorsnede: een ruimere toepassingsscope kan nooit toegang tot andere scholen geven dan de globale organisatiebinding toestaat. Het label 'legacy' betekent dat een oude toekenning nog niet door de superadmin bevestigd is en daarom niet actief is. Zoek op naam, e-mailadres of e-maildomein.</p>
