@@ -196,8 +196,10 @@ function renderApps(){
 }
 async function selectOrganizationContext(unitId){
  const data=await api('/api/me?organizationUnitId='+encodeURIComponent(unitId));
- me=data;selectedOrganizationUnit=data.selectedOrganizationUnit;dashboardApps=data.applications||[];assignments=data.assignments||[];
- $('message').textContent='Actieve organisatiecontext: '+selectedOrganizationUnit.name+'.';renderApps();await loadShortcuts();
+ const selected=data.selectedOrganizationUnit||availableContexts.find(unit=>unit.id===unitId)||null;
+ if(!selected||selected.id!==unitId||!selected.name)throw new Error('De gekozen organisatiecontext kon niet correct worden bevestigd. Vernieuw het dashboard en probeer opnieuw.');
+ me=data;selectedOrganizationUnit=selected;dashboardApps=data.applications||[];assignments=data.assignments||[];
+ $('message').textContent='Actieve organisatiecontext: '+selected.name+'.';renderApps();await loadShortcuts();
 }
 async function applyContextLevel(type){
  const index=contextLevels.findIndex(level=>level.type===type);
