@@ -187,3 +187,14 @@ Voor elke volgende SAPOOV-taak:
 ## 10. Grenzen van deze inventaris
 
 Dit register is een technische momentopname op 2 december 2026, gebaseerd op GitHub-bestanden, Cloudflare Pages-projecten, Worker-routes, live Worker-bindings en D1-schema-inventaris. Het bevat geen geheime waarden. Het bewijst niet dat elke route end-to-end functioneel is. Voor routes zonder duidelijke binding, legacy-databases en apps met onvolledige documentatie is een gerichte runtime-/acceptatietest nodig.
+
+
+## Technische foutmonitoring (2 december 2026)
+
+- Workers: `sapoov-logging` (centrale D1-ingestie en beheerders-API) en `sapoov-logging-ui` (beheerdersinterface).
+- Beheerdersinterface: `https://sapoov.be/technisch-logboek` (Cloudflare Access-host).
+- Centrale D1-tabellen: `sapoov_technical_logs`, `sapoov_log_alert_state`, `sapoov_log_ingest_limits`.
+- Migraties: `0015_technical_logging.sql`, `0016_logging_ingest_rate_limit.sql`.
+- Cloudflare Observability is ingeschakeld op 14 actieve productie-Workers en beide logging-Workers. Beta is uitgesloten.
+- Tail Workers zijn niet ingezet: Cloudflare documenteert die voor Workers Paid/Enterprise; SAPOOV gebruikt Free.
+- Details: `docs/SAPOOV-LOGGING-ARCHITECTUUR.md`.
