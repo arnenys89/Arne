@@ -13,7 +13,7 @@ async function authenticate(request,env){
  }catch{return null;}
 }
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s)))).map(x=>x.toString(16).padStart(2,"0")).join("");
-const clean=(v,n)=>String(v??"").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g," ").replace(/(Bearer\s+)[A-Za-z0-9._~+/-]+=*/gi,"$1[REDACTED]").replace(/(password|passwd|secret|token|authorization)(\s*[:=]\s*)[^\s,;]+/gi,"$1$2[REDACTED]").slice(0,n);
+const clean=(v,n)=>String(v??"").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g," ").replace(/(Bearer\s+)[A-Za-z0-9._~+/-]+=*/gi,"$1[REDACTED]").replace(/(password|passwd|secret|token|authorization)(\s*[:=]\s*)[^\s,;]+/gi,"$1$2[REDACTED]").replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,"[EMAIL]").replace(/\b\d{11}\b/g,"[NRN]").slice(0,n);
 const apps=new Set(["dashboard","aanmelden","bestelplatform","professionalisering","activiteitenplatform","examenmaker","werkplekreservatie","doelennetwerk","beleidskompas","schoolwerkplan","schoolreglementen","calendar-bridge","datawijsheid","drukkerij"]);
 const levels=new Set(["debug","info","warning","error","critical"]),cats=new Set(["frontend","backend","api","network","performance","security","deployment","system"]);
 async function readJson(req){try{return await req.json()}catch{return null}}
