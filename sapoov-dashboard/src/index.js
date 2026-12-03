@@ -308,9 +308,19 @@ export default {
       try{
         let response=await fetch(agodiUrl,{headers:{'accept':'text/csv, text/plain;q=0.9, */*;q=0.8','user-agent':'SAPOOV-Datawijsheid/1.0'}});
         if(response.ok){
-          const text=await response.clone().text();
-          if(!text.includes('SCHOOLJAAR')||!text.includes('NUMMER_INSTELLING'))throw new Error('Ongeldige AGODI-CSV');
-          await save('agodi/omkadering.csv',new Response(text.replace(/^\uFEFF/,''),{headers:{'content-type':'text/csv; charset=utf-8'}}),'text/csv; charset=utf-8');
+          // Stream the large generic AGODI CSV directly into R2. Reading a clone
+          // with .text() duplicates the entire multi-megabyte file in Worker memory.
+          let firstChunk=true;
+          const cleanedBody=response.body
+            .pipeThrough(new TextDecoderStream())
+            .pipeThrough(new TransformStream({
+              transform(chunk,controller){
+                if(firstChunk){chunk=chunk.replace(/^\uFEFF/,'');firstChunk=false;}
+                controller.enqueue(chunk);
+              }
+            }))
+            .pipeThrough(new TextEncoderStream());
+          await save('agodi/omkadering.csv',new Response(cleanedBody,{headers:{'content-type':'text/csv; charset=utf-8'}}),'text/csv; charset=utf-8');
         }else{
           const years=Array.from({length:7},(_,i)=>2026-i).map(year=>String(year)+'-'+String(year+1));
           const parts=[];
