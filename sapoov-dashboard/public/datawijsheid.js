@@ -1,3 +1,6 @@
+// Centrale DOM-helper: alle $()-aanroepen verwijzen naar een element-ID.
+const $ = id => document.getElementById(id);
+
 
 
 async function saveIndicatorContract(){
@@ -174,6 +177,8 @@ async function loadSavedDatasets(){
  }catch(error){$('dw-saved-datasets').innerHTML='<div class="dw-api-error">'+esc(error.message)+'</div>';}
 }
 function parseUploadCsv(text){
+ const firstLine=text.replace(/^\uFEFF/,'').split(/\r?\n/,1)[0]||'';
+ const delimiter=(firstLine.match(/;/g)||[]).length>(firstLine.match(/,/g)||[]).length?';':',';
  const rows=[];let row=[],cell='',quoted=false;
  for(let i=0;i<text.length;i++){const ch=text[i];
   if(ch==='"'&&quoted&&text[i+1]==='"'){cell+='"';i++;}
@@ -307,7 +312,7 @@ function fundingParseCsv(text){
  for(let i=0;i<text.length;i++){const ch=text[i];
   if(ch==='"'&&quoted&&text[i+1]==='"'){cell+='"';i++;}
   else if(ch==='"')quoted=!quoted;
-  else if(ch===','&&!quoted){row.push(cell);cell='';}
+  else if(ch===delimiter&&!quoted){row.push(cell);cell='';}
   else if((ch==='\n'||ch==='\r')&&!quoted){if(ch==='\r'&&text[i+1]==='\n')i++;row.push(cell);if(row.some(x=>x.trim()))rows.push(row);row=[];cell='';}
   else cell+=ch;
  }
