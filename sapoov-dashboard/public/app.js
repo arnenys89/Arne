@@ -403,7 +403,12 @@ function closeShortcutEditor(){$('shortcut-editor').classList.add('hidden');edit
 async function saveShortcut(){
  try{
   const audience=me?.superadmin?$('shortcut-audience').value:'personal';
-  const payload={title:$('shortcut-title').value.trim(),url:$('shortcut-url').value.trim(),description:$('shortcut-description').value.trim(),category:$('shortcut-category').value.trim()||'Snelkoppelingen',icon:$('shortcut-icon').value,openMode:$('shortcut-open').value,audienceType:audience};
+  const rawUrl=$('shortcut-url').value.trim();
+  // Correct the common copy/paste variant "https:\\example.be" before
+  // sending it to the API; the backend still performs strict URL validation.
+  const normalizedUrl=rawUrl.replace(/^https?:\\\\+/i,match=>match.toLowerCase().startsWith('http:')?'http://':'https://');
+  try{new URL(normalizedUrl);}catch{throw new Error('Vul een volledige geldige URL in, bijvoorbeeld https://voorbeeld.be.');}
+  const payload={title:$('shortcut-title').value.trim(),url:normalizedUrl,description:$('shortcut-description').value.trim(),category:$('shortcut-category').value.trim()||'Snelkoppelingen',icon:$('shortcut-icon').value,openMode:$('shortcut-open').value,audienceType:audience};
   if(audience!=='personal')payload.organizationUnitId=$('shortcut-unit').value;
   if(audience==='team')payload.teamId=$('shortcut-team').value;
   if(audience==='person')payload.userIds=selectedValues($('shortcut-users'));
