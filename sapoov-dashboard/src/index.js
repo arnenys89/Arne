@@ -275,6 +275,74 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === 'GET' && url.pathname === '/api/health') return json({ok:true,service:'sapoov-dashboard'});
+    // Internal nightly Datawijsheid source refresh. Protected by a high-entropy secret;
+    // the public application routes only read the persistent R2 snapshots.
+    if (request.method === 'POST' && url.pathname === '/api/internal/datawijsheid/refresh') {
+      const expected=env.DATAWIJSHEID_CRON_SECRET;
+      if(!expected||request.headers.get('x-sapoov-cron-secret')!==expected)return json({error:'Unauthorized'},401);
+      if(!env.DATAWIJSHEID_CACHE)return json({error:'R2-cachebinding ontbreekt.'},503);
+      const report={startedAt:new Date().toISOString(),updated:[],failed:[]};
+      const save=async(key,response,contentType)=>{
+        if(!response.ok)throw new Error('HTTP '+response.status);
+        if(!response.body)throw new Error('Lege bronrespons');
+        await env.DATAWIJSHEID_CACHE.put(key,response.body,{
+          httpMetadata:{contentType:contentType||response.headers.get('content-type')||'application/octet-stream'},
+          customMetadata:{refreshedAt:new Date().toISOString(),sourceUrl:response.url||''}
+        });
+        report.updated.push(key);
+      };
+      const apiSources={
+        instellingen:'https://onderwijs.api.vlaanderen.be/instellingsgegevens/instelling/v2/instelling',
+        locaties:'https://onderwijs.api.vlaanderen.be/instellingsgegevens/instellingslocatie/v1/instellingslocatie',
+        'aanbod-so':'https://onderwijs.api.vlaanderen.be/instellingsgegevens/onderwijsaanbod_so/v2/administratievegroep',
+        'aanbod-bao':'https://onderwijs.api.vlaanderen.be/instellingsgegevens/onderwijsaanbod_bao/v2/administratievegroep'
+      };
+      for(const [name,source] of Object.entries(apiSources)){
+        try{
+          if(!env.ONDERWIJS_API_KEY)throw new Error('ONDERWIJS_API_KEY ontbreekt');
+          const response=await fetch(source,{headers:{'x-api-key':env.ONDERWIJS_API_KEY,'Accept':'application/json'}});
+          await save('onderwijs/'+name+'.json',response,'application/json; charset=utf-8');
+        }catch(error){report.failed.push({key:'onderwijs/'+name+'.json',error:String(error?.message||error)});}
+      }
+      const agodiUrl='https://opendata.dataplatform-onderwijs.vlaanderen.be/omkaderingen/omkadering_generiek.csv';
+      try{
+        let response=await fetch(agodiUrl,{headers:{'accept':'text/csv, text/plain;q=0.9, */*;q=0.8','user-agent':'SAPOOV-Datawijsheid/1.0'}});
+        if(response.ok){
+          const text=await response.clone().text();
+          if(!text.includes('SCHOOLJAAR')||!text.includes('NUMMER_INSTELLING'))throw new Error('Ongeldige AGODI-CSV');
+          await save('agodi/omkadering.csv',new Response(text.replace(/^\uFEFF/,''),{headers:{'content-type':'text/csv; charset=utf-8'}}),'text/csv; charset=utf-8');
+        }else{
+          const years=Array.from({length:7},(_,i)=>2026-i).map(year=>String(year)+'-'+String(year+1));
+          const parts=[];
+          for(const year of years){
+            const annual=await fetch('https://opendata.dataplatform-onderwijs.vlaanderen.be/omkaderingen/omkadering_generiek_'+year+'.csv',{headers:{'accept':'text/csv, text/plain;q=0.9, */*;q=0.8','user-agent':'SAPOOV-Datawijsheid/1.0'}});
+            if(!annual.ok)throw new Error('AGODI '+year+' HTTP '+annual.status);
+            const csv=(await annual.text()).replace(/^\uFEFF/,'');
+            if(!csv.includes('SCHOOLJAAR')||!csv.includes('NUMMER_INSTELLING'))throw new Error('Ongeldige AGODI-CSV '+year);
+            parts.push(csv);
+          }
+          const header=parts[0].split(/\r?\n/,1)[0];
+          const combined=[header,...parts.flatMap(csv=>csv.split(/\r?\n/).slice(1).filter(Boolean))].join('\r\n');
+          await env.DATAWIJSHEID_CACHE.put('agodi/omkadering.csv',combined,{httpMetadata:{contentType:'text/csv; charset=utf-8'},customMetadata:{refreshedAt:new Date().toISOString(),sourceUrl:agodiUrl,warning:'Historische gegevens samengesteld uit afzonderlijke schooljaardownloads.'}});
+          report.updated.push('agodi/omkadering.csv');
+        }
+      }catch(error){report.failed.push({key:'agodi/omkadering.csv',error:String(error?.message||error)});}
+      for(let year=2017;year<=2026;year++){
+        const schooljaar=year+'-'+(year+1);
+        for(const teldatum of (schooljaar==='2026-2027'?['1okt']:['1okt','1feb'])){
+          const key='dataloep/'+schooljaar+'-'+teldatum+'.csv';
+          try{
+            const source='https://opendata.dataplatform-onderwijs.vlaanderen.be/dataloep/mobiliteit-aantrekking-dataset-'+schooljaar+'-'+teldatum+'.csv';
+            const response=await fetch(source);
+            await save(key,response,'text/csv; charset=utf-8');
+          }catch(error){report.failed.push({key,error:String(error?.message||error)});}
+        }
+      }
+      report.finishedAt=new Date().toISOString();
+      await env.DATAWIJSHEID_CACHE.put('metadata/latest-refresh.json',JSON.stringify(report),{httpMetadata:{contentType:'application/json; charset=utf-8'}});
+      return json({ok:report.failed.length===0,...report},report.failed.length?207:200);
+    }
+
     const identity = await authenticate(request, env);
     if (!identity) return json({error:'Aanmelden via de beveiligde schoolomgeving is vereist.'},401);
     if (!env.DB) return json({error:'D1-database is niet gekoppeld.'},503);
@@ -760,46 +828,16 @@ export default {
       const unitId=url.searchParams.get('organizationUnitId')||'';
       const scope=await resolveApplicationScope(env.DB,user.id,'datawijsheid',unitId,superadmin);
       if(!scope)return new Response('Geen toegang tot Datawijsheid binnen deze organisatiecontext.',{status:403});
-      const source='https://opendata.dataplatform-onderwijs.vlaanderen.be/omkaderingen/omkadering_generiek.csv';
-      try{
-        const requestCsv=async url=>{
-          const response=await fetch(url,{headers:{'accept':'text/csv, text/plain;q=0.9, */*;q=0.8','user-agent':'SAPOOV-Datawijsheid/1.0'},cf:{cacheTtl:3600,cacheEverything:true}});
-          if(!response.ok)throw new Error('HTTP '+response.status+' voor '+url);
-          const text=await response.text();
-          if(!text||!text.includes('SCHOOLJAAR')||!text.includes('NUMMER_INSTELLING'))throw new Error('Ongeldig CSV-bestand van '+url);
-          return text.replace(/^\uFEFF/,'');
-        };
-        let csv='';
-        let sourceWarning='';
-        try{
-          csv=await requestCsv(source);
-        }catch(allYearsError){
-          // De officiële download kan tijdelijk onbeschikbaar zijn. Bouw dan
-          // dezelfde historische dataset op uit de afzonderlijke schooljaren.
-          const years=Array.from({length:7},(_,i)=>2026-i).map(year=>String(year)+'-'+String(year+1));
-          const results=await Promise.all(years.map(async year=>{
-            const url='https://opendata.dataplatform-onderwijs.vlaanderen.be/omkaderingen/omkadering_generiek_'+year+'.csv';
-            try{return {year,csv:await requestCsv(url)};}catch(error){return {year,error:String(error)};}
-          }));
-          const failed=results.filter(item=>!item.csv);
-          if(failed.length)throw new Error('Download AGODI mislukt. Alle-jarenbestand: '+String(allYearsError)+'; ontbrekende schooljaren: '+failed.map(item=>item.year+' ('+item.error+')').join('; '));
-          const header=results[0].csv.split(/\r?\n/,1)[0];
-          csv=[header,...results.flatMap(item=>item.csv.split(/\r?\n/).slice(1).filter(Boolean))].join('\r\n');
-          sourceWarning='Historische gegevens samengesteld uit afzonderlijke schooljaardownloads.';
-        }
-        if(!superadmin){
-          const ids=await sourceIdsForScope(env.DB,scope,'agodi');
-          const filtered=filterCsvToSourceIds(csv,ids);
-          if(!filtered)return new Response('De gegevens zijn afgeschermd: koppel eerst de AGODI-instellingsnummers aan de toegankelijke scholen. De bronkolom kon niet veilig worden herkend.',{status:503});
-          csv=filtered.csv;
-        }
-        const headers={'content-type':'text/csv; charset=utf-8','cache-control':'private, no-store'};
-        if(sourceWarning)headers['x-sapoov-data-warning']=sourceWarning;
-        return new Response(csv,{headers});
-      }catch(error){
-        console.error('Datawijsheid AGODI omkadering:',error);
-        return new Response('De AGODI-dataset omkadering kon niet worden opgehaald. '+String(error?.message||error),{status:502,headers:{'cache-control':'no-store'}});
+      const cached=await env.DATAWIJSHEID_CACHE?.get('agodi/omkadering.csv');
+      if(!cached)return new Response('De centraal opgeslagen AGODI-dataset is nog niet beschikbaar. De nachtelijke bronverversing moet eerst succesvol lopen.',{status:503});
+      let csv=await cached.text();
+      if(!superadmin){
+        const ids=await sourceIdsForScope(env.DB,scope,'agodi');
+        const filtered=filterCsvToSourceIds(csv,ids);
+        if(!filtered)return new Response('De gegevens zijn afgeschermd: koppel eerst de AGODI-instellingsnummers aan de toegankelijke scholen. De bronkolom kon niet veilig worden herkend.',{status:503});
+        csv=filtered.csv;
       }
+      return new Response(csv,{headers:{'content-type':'text/csv; charset=utf-8','cache-control':'private, no-store','x-sapoov-cache':'R2'}});
     }
 
     if (method==='GET' && path==='/api/datawijsheid/leerlingenstromen') {
@@ -810,200 +848,39 @@ export default {
       const teldatum=String(url.searchParams.get('teldatum')||'1okt');
       const allowedYears=new Set(Array.from({length:10},(_,i)=>(2017+i)+'-'+(2018+i)));
       if(!allowedYears.has(schooljaar)||!['1okt','1feb'].includes(teldatum)||(schooljaar==='2026-2027'&&teldatum==='1feb'))return new Response('Ongeldig of niet beschikbaar schooljaar/teldatum.',{status:400});
-      const source='https://opendata.dataplatform-onderwijs.vlaanderen.be/dataloep/mobiliteit-aantrekking-dataset-'+schooljaar+'-'+teldatum+'.csv';
-      try{
-        const upstream=await fetch(source,{cf:{cacheTtl:3600,cacheEverything:true}});
-        if(!upstream.ok)return new Response('De Vlaamse dataset is tijdelijk niet beschikbaar.',{status:502});
-        let csv=await upstream.text();
-        if(!superadmin){
-          const ids=await sourceIdsForScope(env.DB,scope,'dataloep');
-          const filtered=filterCsvToSourceIds(csv,ids);
-          if(!filtered)return new Response('De leerlingenstromen zijn afgeschermd: koppel eerst de Dataloep-instellingsnummers aan de toegankelijke scholen. De bronkolom kon niet veilig worden herkend.',{status:503});
-          csv=filtered.csv;
-        }
-        return new Response(csv,{headers:{'content-type':'text/csv; charset=utf-8','cache-control':'private, no-store'}});
-      }catch{return new Response('De verbinding met de Vlaamse onderwijsdatabron is mislukt.',{status:502});}
-    }
-
-
-    const indicatorValidationMatch=path.match(/^\/api\/datawijsheid\/indicatoren\/([A-Z][A-Z0-9_]{2,63})\/valideren$/);
-    if(method==='POST'&&indicatorValidationMatch){
-      const data=await bodyJson(request);
-      const unitId=String(data?.organizationUnitId||url.searchParams.get('organizationUnitId')||'');
-      const scope=await resolveApplicationScope(env.DB,user.id,'datawijsheid',unitId,superadmin);
-      if(!scope)return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
-      if(!superadmin&&!scope.roles.some(role=>role.permissions.includes('*')||role.permissions.includes('data.manage')))return json({error:'Je hebt geen recht om indicatorcontracten inhoudelijk te valideren.'},403);
-      const evidence=validateIndicatorEvidence(data?.evidence||{});
-      if(!evidence.ok)return json({error:'De indicator kan nog niet als gevalideerd worden gepubliceerd.',missing:evidence.missing},400);
-      const existing=await env.DB.prepare("SELECT code FROM datawijsheid_indicators WHERE code=? AND owner_unit_id IN (SELECT value FROM json_each(?))").bind(indicatorValidationMatch[1],JSON.stringify(scope.unitIds)).first();
-      if(!existing)return json({error:'Indicator niet gevonden binnen je gegevensbereik.'},404);
-      await env.DB.prepare("UPDATE datawijsheid_indicators SET quality_status='gevalideerd',validation_json=?,validated_by=?,validated_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE code=?")
-        .bind(JSON.stringify(data.evidence),user.id,indicatorValidationMatch[1]).run();
-      await audit(env.DB,user,'data.indicator.validate','datawijsheid_indicator',indicatorValidationMatch[1],{evidence:data.evidence});
-      return json({code:indicatorValidationMatch[1],quality_status:'gevalideerd',validated_at:new Date().toISOString()});
-    }
-
-    if(path==='/api/datawijsheid/indicatoren'&&method==='GET'){
-      const unitId=url.searchParams.get('organizationUnitId')||'';
-      const scope=await resolveApplicationScope(env.DB,user.id,'datawijsheid',unitId,superadmin);
-      if(!scope)return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
-      const result=await env.DB.prepare(`SELECT code,name,domain,description,definition,source_name,source_url,source_version,unit,population,period_type,organization_level,aggregation_rule,numerator_field,denominator_field,value_field,weight_field,dimensions_json,privacy_rule,quality_status,validation_json,validated_at,updated_at
-        FROM datawijsheid_indicators WHERE owner_unit_id IN (SELECT value FROM json_each(?)) OR visibility='shared'
-        ORDER BY domain,name`).bind(JSON.stringify(scope.unitIds)).all();
-      return json({indicators:(result.results||[]).map(row=>({...row,dimensions:JSON.parse(row.dimensions_json||'[]'),validation:JSON.parse(row.validation_json||'{}')})),scopeRoots:scope.roots});
-    }
-
-    if(path==='/api/datawijsheid/indicatoren'&&method==='POST'){
-      const data=await bodyJson(request),unitId=String(data?.organizationUnitId||'');
-      const scope=await resolveApplicationScope(env.DB,user.id,'datawijsheid',unitId,superadmin);
-      if(!scope)return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
-      if(!superadmin&&!scope.roles.some(role=>role.permissions.includes('*')||role.permissions.includes('data.manage')))return json({error:'Je hebt geen recht om indicatorcontracten te beheren.'},403);
-      if(scope.roots.length!==1)return json({error:'Selecteer één concrete organisatiecontext om een indicator vast te leggen.'},409);
-      const validated=validateIndicatorContract(data);
-      if(!validated.ok)return json({error:'Het indicatorcontract is onvolledig of ongeldig.',errors:validated.errors},400);
-      const c=validated.contract,owner=scope.roots[0],status='in_opbouw';
-      const existing=await env.DB.prepare('SELECT owner_unit_id FROM datawijsheid_indicators WHERE code=?').bind(c.code).first();
-      if(existing&&existing.owner_unit_id!==owner)return json({error:'Deze indicatorcode bestaat al buiten je eigen organisatiecontext. Kies een unieke code.'},409);
-      await env.DB.prepare(`INSERT INTO datawijsheid_indicators(code,name,domain,description,definition,source_name,source_url,source_version,unit,population,period_type,organization_level,aggregation_rule,numerator_field,denominator_field,value_field,weight_field,dimensions_json,privacy_rule,quality_status,owner_unit_id,visibility,created_by)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'organization',?)
-        ON CONFLICT(code) DO UPDATE SET name=excluded.name,domain=excluded.domain,description=excluded.description,definition=excluded.definition,source_name=excluded.source_name,source_url=excluded.source_url,source_version=excluded.source_version,unit=excluded.unit,population=excluded.population,period_type=excluded.period_type,organization_level=excluded.organization_level,aggregation_rule=excluded.aggregation_rule,numerator_field=excluded.numerator_field,denominator_field=excluded.denominator_field,value_field=excluded.value_field,weight_field=excluded.weight_field,dimensions_json=excluded.dimensions_json,privacy_rule=excluded.privacy_rule,quality_status='in_opbouw',validation_json='{}',validated_by=NULL,validated_at=NULL,updated_at=CURRENT_TIMESTAMP
-        WHERE datawijsheid_indicators.owner_unit_id=excluded.owner_unit_id`)
-        .bind(c.code,c.name,c.domain,c.description,c.definition,c.source_name,c.source_url,c.source_version,c.unit,c.population,c.period_type,c.organization_level,c.aggregation_rule,c.numerator_field,c.denominator_field,c.value_field,c.weight_field,JSON.stringify(c.dimensions),c.privacy_rule,status,owner,user.id).run();
-      await audit(env.DB,user,'data.indicator.save','datawijsheid_indicator',c.code,{owner_unit_id:owner,quality_status:status});
-      return json({code:c.code,name:c.name,quality_status:status},201);
-    }
-
-
-    const datasetValidationMatch=path.match(/^\/api\/datawijsheid\/datasets\/([a-zA-Z0-9-]+)\/valideren$/);
-    if(method==='POST'&&datasetValidationMatch){
-      const data=await bodyJson(request),unitId=String(data?.organizationUnitId||'');
-      const scope=await resolveApplicationScope(env.DB,user.id,'datawijsheid',unitId,superadmin);
-      if(!scope)return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
-      if(!superadmin&&!scope.roles.some(role=>role.permissions.includes('*')||role.permissions.includes('data.manage')))return json({error:'Je hebt geen recht om datasets inhoudelijk te valideren.'},403);
-      const evidence=validateDatasetEvidence(data?.evidence||{});
-      if(!evidence.ok)return json({error:'De dataset kan nog niet als inhoudelijk gevalideerd worden gepubliceerd.',missing:evidence.missing},400);
-      const allowedJson=JSON.stringify(scope.unitIds);
-      const dataset=await env.DB.prepare("SELECT id,name,domain,period_label,aggregation_level FROM datawijsheid_datasets WHERE id=? AND owner_unit_id IN (SELECT value FROM json_each(?))")
-        .bind(datasetValidationMatch[1],allowedJson).first();
-      if(!dataset)return json({error:'Dataset niet gevonden binnen je gegevensbereik.'},404);
-      const siblings=await env.DB.prepare("SELECT id,schema_json FROM datawijsheid_datasets WHERE name=? AND domain=? AND period_label=? AND aggregation_level=? AND owner_unit_id IN (SELECT value FROM json_each(?))")
-        .bind(dataset.name,dataset.domain,dataset.period_label,dataset.aggregation_level,allowedJson).all();
-      const schemas=[...new Set((siblings.results||[]).map(row=>row.schema_json))];
-      if(schemas.length>1)return json({error:'De datasetgroep bevat verschillende kolomstructuren. Valideer de datasets afzonderlijk of maak de schema’s eerst gelijk.'},409);
-      const statements=(siblings.results||[]).map(row=>env.DB.prepare("UPDATE datawijsheid_datasets SET quality_status='validated',validation_json=?,validated_by=?,validated_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=?")
-        .bind(JSON.stringify(data.evidence),user.id,row.id));
-      for(let offset=0;offset<statements.length;offset+=100)await env.DB.batch(statements.slice(offset,offset+100));
-      await audit(env.DB,user,'data.dataset.validate','datawijsheid_dataset',dataset.id,{validatedDatasetIds:(siblings.results||[]).map(row=>row.id),evidence:data.evidence});
-      return json({id:dataset.id,validated_count:(siblings.results||[]).length,quality_status:'validated',validated_at:new Date().toISOString()});
-    }
-
-    const datasetRowsMatch=path.match(/^\/api\/datawijsheid\/datasets\/([a-zA-Z0-9-]+)\/rows$/);
-    if(method==='GET'&&datasetRowsMatch){
-      const unitId=url.searchParams.get('organizationUnitId')||'',datasetId=datasetRowsMatch[1];
-      const scope=await resolveApplicationScope(env.DB,user.id,'datawijsheid',unitId,superadmin);
-      if(!scope)return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
-      const allowedJson=JSON.stringify(scope.unitIds);
-      const dataset=await env.DB.prepare(`SELECT d.id,d.name,d.domain,d.period_label,d.aggregation_level,d.schema_json,d.quality_status
-        FROM datawijsheid_datasets d WHERE d.id=? AND d.owner_unit_id IN (SELECT value FROM json_each(?))`).bind(datasetId,allowedJson).first();
-      if(!dataset)return json({error:'Dataset niet gevonden binnen je gegevensbereik.'},404);
-      const siblings=await env.DB.prepare(`SELECT d.id,d.schema_json,d.quality_status FROM datawijsheid_datasets d
-        WHERE d.owner_unit_id IN (SELECT value FROM json_each(?)) AND d.name=? AND d.domain=? AND d.period_label=? AND d.aggregation_level=?`)
-        .bind(allowedJson,dataset.name,dataset.domain,dataset.period_label,dataset.aggregation_level).all();
-      const schemas=[...new Set((siblings.results||[]).map(row=>row.schema_json))];
-      if(schemas.length>1)return json({error:'De datasets met dezelfde naam hebben verschillende kolomstructuren. Maak de kolomnamen gelijk om ze op hoger niveau te combineren.'},409);
-      const result=await env.DB.prepare(`SELECT r.row_json,u.name AS organization_name FROM datawijsheid_rows r
-        JOIN datawijsheid_datasets d ON d.id=r.dataset_id
-        LEFT JOIN organization_units u ON u.id=COALESCE(r.organization_unit_id,d.owner_unit_id)
-        WHERE d.owner_unit_id IN (SELECT value FROM json_each(?))
-          AND COALESCE(r.organization_unit_id,d.owner_unit_id) IN (SELECT value FROM json_each(?))
-          AND d.name=? AND d.domain=? AND d.period_label=? AND d.aggregation_level=?
-        ORDER BY u.name LIMIT 20000`).bind(allowedJson,allowedJson,dataset.name,dataset.domain,dataset.period_label,dataset.aggregation_level).all();
-      const rows=(result.results||[]).map(item=>({...JSON.parse(item.row_json),__organization:item.organization_name||'Onbekend'}));
-      const combinedQuality=(siblings.results||[]).every(row=>row.quality_status==='validated')?'validated':'pending';
-      return json({dataset:{id:dataset.id,name:dataset.name,quality_status:combinedQuality,combined_datasets:(siblings.results||[]).length},headers:JSON.parse(dataset.schema_json||'[]'),rows,scopeRoots:scope.roots});
-    }
-
-    if (path==='/api/datawijsheid/datasets' && method==='GET') {
-      const unitId=url.searchParams.get('organizationUnitId')||'';
-      const scope=await resolveApplicationScope(env.DB,user.id,'datawijsheid',unitId,superadmin);
-      if(!scope)return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
-      const result=await env.DB.prepare(`SELECT MIN(d.id) AS id,d.name,d.description,d.domain,d.source_name,d.period_label,d.aggregation_level,SUM(d.row_count) AS row_count,COUNT(*) AS contributing_datasets,
-        CASE WHEN SUM(CASE WHEN d.quality_status='validated' THEN 0 ELSE 1 END)>0 THEN 'pending' ELSE 'validated' END AS quality_status,MAX(d.created_at) AS created_at,GROUP_CONCAT(DISTINCT u.name) AS owner_name
-        FROM datawijsheid_datasets d LEFT JOIN organization_units u ON u.id=d.owner_unit_id
-        WHERE d.owner_unit_id IN (SELECT value FROM json_each(?))
-        GROUP BY d.name,d.domain,d.period_label,d.aggregation_level ORDER BY MAX(d.created_at) DESC`).bind(JSON.stringify(scope.unitIds)).all();
-      return json({datasets:result.results||[],scopeRoots:scope.roots});
-    }
-
-    if (path==='/api/datawijsheid/datasets' && method==='POST') {
-      const data=await bodyJson(request);
-      const requestedUnitId=String(data?.organizationUnitId||'');
-      const scope=await resolveApplicationScope(env.DB,user.id,'datawijsheid',requestedUnitId,superadmin);
-      if(!scope)return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
-      if(!superadmin&&!scope.roles.some(role=>role.permissions.includes('*')||role.permissions.includes('data.import')))return json({error:'Je hebt wel leesrechten, maar geen recht om datasets te importeren.'},403);
-      if(scope.roots.length!==1)return json({error:'Kies eerst één concrete school of campus om een eigen dataset te importeren. Je hebt meerdere afzonderlijke gegevensbereiken.'},409);
-      const ownerUnitId=scope.roots[0];
-      const name=String(data?.name||'').trim(),domain=String(data?.domain||'Algemeen'),period=String(data?.period_label||'').trim(),level=String(data?.aggregation_level||'locatie');
-      const rows=Array.isArray(data?.rows)?data.rows:[];
-      if(!name||!requestedUnitId||!rows.length)return json({error:'Datasetnaam, organisatiecontext en gegevensrijen zijn verplicht.'},400);
-      if(name.length>160||!['locatie','school','schoolbestuur','koepel'].includes(level))return json({error:'Ongeldige datasetgegevens.'},400);
-      const validation=validateImportedDataset(rows);
-      if(!validation.ok)return json({error:'De dataset voldoet niet aan de structuurcontroles.',validation},400);
-      const headers=validation.headers;
-      const rootUnit=await env.DB.prepare("SELECT unit_type FROM organization_units WHERE id=? AND active=1").bind(ownerUnitId).first();
-      const levelRank={locatie:0,school:1,schoolbestuur:2,koepel:3},unitRank={locatie:0,school:1,schoolbestuur:2,koepel:3};
-      if(!rootUnit||levelRank[level]>unitRank[rootUnit.unit_type])return json({error:'Je kunt geen dataset op een hoger organisatieniveau importeren dan je eigen gegevensbereik.'},403);
-      let sourceMappings=[];
-      const normalizeHeader=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]/g,'');
-      const hasOrganizationKey=headers.some(header=>['organizationunitid','organisatieeenheidid','sapoovorganisatieid','nummerinstelling','instellingsnummer','instellingnummer','schoolnummer','instellingscode','instellingid','nummeronderwijsinstelling'].some(key=>normalizeHeader(header).includes(key)));
-      if(!hasOrganizationKey&&['schoolbestuur','koepel'].includes(rootUnit.unit_type))return json({error:'Voor imports op bestuurs- of koepelniveau is een officiële instellingsnummerkolom verplicht, zodat scholen buiten je bereik worden uitgesloten.'},400);
-      const externalKey=headers.some(header=>['nummerinstelling','instellingsnummer','instellingnummer','schoolnummer','instellingscode','instellingid','nummeronderwijsinstelling'].some(key=>normalizeHeader(header)===key||normalizeHeader(header).includes(key)));
-      if(externalKey){
-        const result=await env.DB.prepare("SELECT organization_unit_id,source_id FROM organization_unit_source_ids WHERE active=1 AND source_system IN ('agodi','dataloep','onderwijs') AND organization_unit_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(scope.unitIds)).all();
-        sourceMappings=result.results||[];
+      const key='dataloep/'+schooljaar+'-'+teldatum+'.csv';
+      const cached=await env.DATAWIJSHEID_CACHE?.get(key);
+      if(!cached)return new Response('Deze leerlingenstromendataset is nog niet centraal opgeslagen. De nachtelijke bronverversing moet eerst succesvol lopen.',{status:503});
+      let csv=await cached.text();
+      if(!superadmin){
+        const ids=await sourceIdsForScope(env.DB,scope,'dataloep');
+        const filtered=filterCsvToSourceIds(csv,ids);
+        if(!filtered)return new Response('De leerlingenstromen zijn afgeschermd: koppel eerst de Dataloep-instellingsnummers aan de toegankelijke scholen. De bronkolom kon niet veilig worden herkend.',{status:503});
+        csv=filtered.csv;
       }
-      const rowMapping=resolveImportedRowUnits(rows,headers,sourceMappings,scope.unitIds,scope.roots.length===1?ownerUnitId:'');
-      if(!rowMapping.ok)return json({error:rowMapping.errors.join(' ')},403);
-      const rowOrganizationIds=rowMapping.organizationUnitIds;
-      const datasetId=id();
-      await env.DB.prepare("INSERT INTO datawijsheid_datasets(id,name,description,domain,source_name,period_label,owner_unit_id,aggregation_level,schema_json,row_count,quality_status,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)")
-        .bind(datasetId,name,'Geïmporteerd CSV-bestand',domain,'SAPOV-import',period,ownerUnitId,level,JSON.stringify(headers),rows.length,'pending',user.id).run();
-      const statements=rows.map((row,index)=>env.DB.prepare("INSERT INTO datawijsheid_rows(id,dataset_id,organization_unit_id,period_key,row_json) VALUES(?,?,?,?,?)").bind(id(),datasetId,rowOrganizationIds[index],period,JSON.stringify(row)));
-      for(let offset=0;offset<statements.length;offset+=100)await env.DB.batch(statements.slice(offset,offset+100));
-      await audit(env.DB,user,'data.dataset.import','datawijsheid_dataset',datasetId,{name,domain,period,aggregationLevel:level,rowCount:rows.length,qualityStatus:'pending'});
-      return json({id:datasetId,name,row_count:rows.length,owner_unit_id:ownerUnitId,quality_status:'pending',validation:{status:'structure_checked',message:'Structuurcontrole geslaagd. Inhoudelijke validatie is nog vereist vóór beleidsmatig gebruik.'}},201);
+      return new Response(csv,{headers:{'content-type':'text/csv; charset=utf-8','cache-control':'private, no-store','x-sapoov-cache':'R2'}});
     }
 
     if (method==='GET' && path==='/api/datawijsheid/bron') {
       const unitId=url.searchParams.get('organizationUnitId')||'';
       const scope=await resolveApplicationScope(env.DB,user.id,'datawijsheid',unitId,superadmin);
       if(!scope)return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
-      if(!env.ONDERWIJS_API_KEY)return json({error:'De Vlaamse onderwijs-API is nog niet geconfigureerd in SAPOV. Voeg ONDERWIJS_API_KEY als Worker-secret toe.'},503);
-      const sources={
-        instellingen:'https://onderwijs.api.vlaanderen.be/instellingsgegevens/instelling/v2/instelling',
-        locaties:'https://onderwijs.api.vlaanderen.be/instellingsgegevens/instellingslocatie/v1/instellingslocatie',
-        'aanbod-so':'https://onderwijs.api.vlaanderen.be/instellingsgegevens/onderwijsaanbod_so/v2/administratievegroep',
-        'aanbod-bao':'https://onderwijs.api.vlaanderen.be/instellingsgegevens/onderwijsaanbod_bao/v2/administratievegroep'
-      };
-      const source=sources[url.searchParams.get('bron')];
-      if(!source)return json({error:'Onbekende gegevensbron.'},400);
-      const upstreamUrl=new URL(source);
-      for(const [key,value] of url.searchParams)if(!['bron','organizationUnitId'].includes(key))upstreamUrl.searchParams.set(key,value);
-      try{
-        const upstream=await fetch(upstreamUrl.toString(),{headers:{'x-api-key':env.ONDERWIJS_API_KEY,'Accept':'application/json'},cf:{cacheTtl:900,cacheEverything:true}});
-        if(!upstream.ok)return new Response(await upstream.text(),{status:upstream.status,headers:{'content-type':upstream.headers.get('content-type')||'application/json; charset=utf-8','cache-control':'private, no-store'}});
-        let body=await upstream.text();
-        if(!superadmin){
-          const ids=await sourceIdsForScope(env.DB,scope,'onderwijs');
-          if(!ids.length)return json({error:'De gegevens zijn afgeschermd. Koppel eerst de officiële instellingsnummers aan de toegankelijke organisatie-eenheden.'},503);
-          let payload;try{payload=JSON.parse(body);}catch{return json({error:'De bron leverde geen valide JSON op; de gegevens zijn uit veiligheid niet vrijgegeven.'},502);}
-          const state={matched:0};
-          const filtered=filterJsonToSourceIds(payload,ids,state);
-          if(!state.matched)return json({error:'De bronstructuur bevat geen herkenbare instellingssleutel. De gegevens zijn uit veiligheid niet vrijgegeven.'},503);
-          body=JSON.stringify(filtered);
-        }
-        return new Response(body,{headers:{'content-type':'application/json; charset=utf-8','cache-control':'private, no-store'}});
-      }catch{return json({error:'De verbinding met de Vlaamse onderwijs-API is mislukt.'},502);}
+      const sourceNames={instellingen:'instellingen',locaties:'locaties','aanbod-so':'aanbod-so','aanbod-bao':'aanbod-bao'};
+      const sourceName=sourceNames[url.searchParams.get('bron')];
+      if(!sourceName)return json({error:'Onbekende gegevensbron.'},400);
+      const cached=await env.DATAWIJSHEID_CACHE?.get('onderwijs/'+sourceName+'.json');
+      if(!cached)return json({error:'Deze onderwijsbron is nog niet centraal opgeslagen. Controleer de nachtelijke bronverversing en de ONDERWIJS_API_KEY.'},503);
+      let body=await cached.text();
+      if(!superadmin){
+        const ids=await sourceIdsForScope(env.DB,scope,'onderwijs');
+        if(!ids.length)return json({error:'De gegevens zijn afgeschermd. Koppel eerst de officiële instellingsnummers aan de toegankelijke organisatie-eenheden.'},503);
+        let payload;try{payload=JSON.parse(body);}catch{return json({error:'De centraal opgeslagen bron bevat geen valide JSON.'},502);}
+        const state={matched:0};
+        const filtered=filterJsonToSourceIds(payload,ids,state);
+        if(!state.matched)return json({error:'De bronstructuur bevat geen herkenbare instellingssleutel. De gegevens zijn uit veiligheid niet vrijgegeven.'},503);
+        body=JSON.stringify(filtered);
+      }
+      return new Response(body,{headers:{'content-type':'application/json; charset=utf-8','cache-control':'private, no-store','x-sapoov-cache':'R2'}});
     }
 
     if (method==='GET' && ['/datawijsheid','/datawijsheid/','/datawijsheid.html'].includes(path)) {
