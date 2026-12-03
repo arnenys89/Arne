@@ -834,6 +834,155 @@ export default {
       return json({error:'Onbekende Drukkerij-API.'},404);
     }
 
+
+    // Datawijsheid: organisation-scoped indicator contracts and user datasets.
+    const dataScopeFor = async unitId => resolveApplicationScope(env.DB,user.id,'datawijsheid',unitId,superadmin);
+    const hasDataPermission = (scope, permission) => Boolean(superadmin || scope?.roles?.some(role =>
+      role.permissions.includes('*') || role.permissions.includes(permission)));
+    const requestedUnit = body => String(body?.organizationUnitId || url.searchParams.get('organizationUnitId') || '').trim();
+
+    if (path==='/api/datawijsheid/indicatoren' && method==='GET') {
+      const unitId=url.searchParams.get('organizationUnitId')||'';
+      const scope=await dataScopeFor(unitId);
+      if(!scope)return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
+      const result=await env.DB.prepare(`
+        SELECT code,name,domain,description,definition,source_name,source_url,source_version,unit,population,
+          period_type,organization_level,aggregation_rule,numerator_field,denominator_field,value_field,
+          weight_field,dimensions_json,privacy_rule,quality_status,owner_unit_id,created_at,updated_at
+        FROM datawijsheid_indicators
+        WHERE owner_unit_id IN (SELECT value FROM json_each(?))
+          AND (visibility='shared' OR visibility='organization' OR created_by=?)
+        ORDER BY domain,name
+      `).bind(JSON.stringify(scope.unitIds),user.id).all();
+      return json({indicators:(result.results||[]).map(row=>({...row,dimensions:JSON.parse(row.dimensions_json||'[]')}))});
+    }
+
+    if (path==='/api/datawijsheid/indicatoren' && method==='POST') {
+      const b=await bodyJson(request),unitId=requestedUnit(b),scope=await dataScopeFor(unitId);
+      if(!scope)return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
+      if(!hasDataPermission(scope,'data.manage'))return json({error:'Je hebt geen beheerdersrecht om indicatorcontracten te registreren.'},403);
+      const checked=validateIndicatorContract(b);
+      if(!checked.ok)return json({errors:checked.errors},400);
+      const contract=checked.contract;
+      const existing=await env.DB.prepare('SELECT owner_unit_id FROM datawijsheid_indicators WHERE code=?').bind(contract.code).first();
+      if(existing&&existing.owner_unit_id!==unitId)return json({error:'Deze indicatorcode bestaat al binnen een andere organisatiecontext.'},409);
+      await env.DB.prepare(`
+        INSERT INTO datawijsheid_indicators(
+          code,name,domain,description,definition,source_name,source_url,source_version,unit,population,period_type,
+          organization_level,aggregation_rule,numerator_field,denominator_field,value_field,weight_field,dimensions_json,
+          privacy_rule,quality_status,validation_json,owner_unit_id,visibility,created_by
+        ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(code) DO UPDATE SET
+          name=excluded.name,domain=excluded.domain,description=excluded.description,definition=excluded.definition,
+          source_name=excluded.source_name,source_url=excluded.source_url,source_version=excluded.source_version,
+          unit=excluded.unit,population=excluded.population,period_type=excluded.period_type,
+          organization_level=excluded.organization_level,aggregation_rule=excluded.aggregation_rule,
+          numerator_field=excluded.numerator_field,denominator_field=excluded.denominator_field,
+          value_field=excluded.value_field,weight_field=excluded.weight_field,dimensions_json=excluded.dimensions_json,
+          privacy_rule=excluded.privacy_rule,quality_status='in_opbouw',validation_json='{}',
+          validated_by=NULL,validated_at=NULL,updated_at=CURRENT_TIMESTAMP
+      `).bind(contract.code,contract.name,contract.domain,contract.description,contract.definition,contract.source_name,
+        contract.source_url,contract.source_version,contract.unit,contract.population,contract.period_type,
+        contract.organization_level,contract.aggregation_rule,contract.numerator_field,contract.denominator_field,
+        contract.value_field,contract.weight_field,JSON.stringify(contract.dimensions),contract.privacy_rule,
+        'in_opbouw','{}',unitId,'organization',user.id).run();
+      await audit(env.DB,user,'datawijsheid.indicator.create','indicator',contract.code,{organizationUnitId:unitId});
+      return json({code:contract.code,quality_status:'in_opbouw'},201);
+    }
+
+    const indicatorValidationMatch=path.match(/^\\/api\\/datawijsheid\\/indicatoren\\/([^/]+)\\/valideren$/);
+    if(indicatorValidationMatch&&method==='POST'){
+      const code=decodeURIComponent(indicatorValidationMatch[1]),b=await bodyJson(request),unitId=requestedUnit(b);
+      const scope=await dataScopeFor(unitId);
+      if(!scope)return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
+      if(!hasDataPermission(scope,'data.manage'))return json({error:'Je hebt geen beheerdersrecht om indicatoren te valideren.'},403);
+      const evidence=validateIndicatorEvidence(b?.evidence||{});
+      if(!evidence.ok)return json({missing:evidence.missing,error:'Niet alle inhoudelijke controles zijn bevestigd.'},400);
+      const current=await env.DB.prepare('SELECT owner_unit_id FROM datawijsheid_indicators WHERE code=?').bind(code).first();
+      if(!current||!scope.unitIds.includes(current.owner_unit_id))return json({error:'Indicator niet gevonden binnen deze organisatiecontext.'},404);
+      await env.DB.prepare("UPDATE datawijsheid_indicators SET quality_status='gevalideerd',validation_json=?,validated_by=?,validated_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE code=?")
+        .bind(JSON.stringify(b.evidence),user.id,code).run();
+      await audit(env.DB,user,'datawijsheid.indicator.validate','indicator',code,{organizationUnitId:unitId});
+      return json({ok:true,code,quality_status:'gevalideerd'});
+    }
+
+    if(path==='/api/datawijsheid/datasets'&&method==='GET'){
+      const unitId=url.searchParams.get('organizationUnitId')||'',scope=await dataScopeFor(unitId);
+      if(!scope)return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
+      const result=await env.DB.prepare(`
+        SELECT d.id,d.name,d.description,d.domain,d.source_name,d.period_label,d.owner_unit_id,d.aggregation_level,
+          d.schema_json,d.row_count,d.quality_status,d.created_at,d.updated_at,u.name AS owner_name,
+          (SELECT COUNT(DISTINCT r.organization_unit_id) FROM datawijsheid_rows r WHERE r.dataset_id=d.id) AS contributing_datasets
+        FROM datawijsheid_datasets d JOIN organization_units u ON u.id=d.owner_unit_id
+        WHERE d.owner_unit_id IN (SELECT value FROM json_each(?))
+        ORDER BY d.created_at DESC,d.name
+      `).bind(JSON.stringify(scope.unitIds)).all();
+      return json({datasets:(result.results||[]).map(row=>({...row,schema:JSON.parse(row.schema_json||'[]')}))});
+    }
+
+    if(path==='/api/datawijsheid/datasets'&&method==='POST'){
+      const b=await bodyJson(request),unitId=requestedUnit(b),scope=await dataScopeFor(unitId);
+      if(!scope)return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
+      if(!hasDataPermission(scope,'data.import'))return json({error:'Je hebt geen importrecht voor datasets binnen deze organisatiecontext.'},403);
+      const name=String(b?.name||'').trim(),domain=String(b?.domain||'Algemeen').trim(),period=String(b?.period_label||'').trim();
+      const level=String(b?.aggregation_level||'');
+      if(!name||name.length>160)return json({error:'Geef een datasetnaam op van maximaal 160 tekens.'},400);
+      if(!['locatie','school','schoolbestuur','koepel'].includes(level))return json({error:'Ongeldig aggregatieniveau.'},400);
+      const checked=validateImportedDataset(b?.rows);
+      if(!checked.ok)return json({errors:checked.errors},400);
+      const mappingResult=await env.DB.prepare("SELECT organization_unit_id,source_id FROM organization_unit_source_ids WHERE active=1 AND organization_unit_id IN (SELECT value FROM json_each(?))")
+        .bind(JSON.stringify(scope.unitIds)).all();
+      const resolved=resolveImportedRowUnits(b.rows,checked.headers,mappingResult.results||[],scope.unitIds,unitId);
+      if(!resolved.ok)return json({errors:resolved.errors},400);
+      const datasetId=id();
+      await env.DB.prepare(`
+        INSERT INTO datawijsheid_datasets(id,name,description,domain,source_name,period_label,owner_unit_id,aggregation_level,schema_json,row_count,quality_status,created_by)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+      `).bind(datasetId,name,String(b?.description||''),domain,String(b?.source_name||''),period,unitId,level,
+        JSON.stringify(checked.headers),checked.rowCount,'pending',user.id).run();
+      const statements=[];
+      for(let i=0;i<b.rows.length;i++){
+        statements.push(env.DB.prepare('INSERT INTO datawijsheid_rows(id,dataset_id,organization_unit_id,period_key,row_json) VALUES(?,?,?,?,?)')
+          .bind(id(),datasetId,resolved.organizationUnitIds[i],period,JSON.stringify(b.rows[i])));
+      }
+      for(let i=0;i<statements.length;i+=100)await env.DB.batch(statements.slice(i,i+100));
+      await audit(env.DB,user,'datawijsheid.dataset.import','dataset',datasetId,{organizationUnitId:unitId,rowCount:checked.rowCount});
+      return json({id:datasetId,row_count:checked.rowCount,quality_status:'pending'},201);
+    }
+
+    const datasetRowsMatch=path.match(/^\\/api\\/datawijsheid\\/datasets\\/([^/]+)\\/rows$/);
+    if(datasetRowsMatch&&method==='GET'){
+      const datasetId=decodeURIComponent(datasetRowsMatch[1]),unitId=url.searchParams.get('organizationUnitId')||'',scope=await dataScopeFor(unitId);
+      if(!scope)return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
+      const dataset=await env.DB.prepare('SELECT id,name,domain,period_label,owner_unit_id,aggregation_level,schema_json,row_count,quality_status FROM datawijsheid_datasets WHERE id=?')
+        .bind(datasetId).first();
+      if(!dataset||!scope.unitIds.includes(dataset.owner_unit_id))return json({error:'Dataset niet gevonden binnen deze organisatiecontext.'},404);
+      const rows=await env.DB.prepare(`
+        SELECT r.row_json,r.organization_unit_id,u.name AS organization_name
+        FROM datawijsheid_rows r LEFT JOIN organization_units u ON u.id=r.organization_unit_id
+        WHERE r.dataset_id=? AND r.organization_unit_id IN (SELECT value FROM json_each(?))
+        ORDER BY r.created_at,r.id LIMIT 5000
+      `).bind(datasetId,JSON.stringify(scope.unitIds)).all();
+      const parsed=(rows.results||[]).map(row=>({...JSON.parse(row.row_json),__organization:row.organization_name||'Onbekend'}));
+      const headers=JSON.parse(dataset.schema_json||'[]');
+      return json({dataset,headers,rows:parsed});
+    }
+
+    const datasetValidationMatch=path.match(/^\\/api\\/datawijsheid\\/datasets\\/([^/]+)\\/valideren$/);
+    if(datasetValidationMatch&&method==='POST'){
+      const datasetId=decodeURIComponent(datasetValidationMatch[1]),b=await bodyJson(request),unitId=requestedUnit(b),scope=await dataScopeFor(unitId);
+      if(!scope)return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
+      if(!hasDataPermission(scope,'data.manage'))return json({error:'Je hebt geen beheerdersrecht om datasets te valideren.'},403);
+      const evidence=validateDatasetEvidence(b?.evidence||{});
+      if(!evidence.ok)return json({missing:evidence.missing,error:'Niet alle inhoudelijke controles zijn bevestigd.'},400);
+      const dataset=await env.DB.prepare('SELECT id,owner_unit_id FROM datawijsheid_datasets WHERE id=?').bind(datasetId).first();
+      if(!dataset||!scope.unitIds.includes(dataset.owner_unit_id))return json({error:'Dataset niet gevonden binnen deze organisatiecontext.'},404);
+      await env.DB.prepare("UPDATE datawijsheid_datasets SET quality_status='validated',validation_json=?,validated_by=?,validated_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=?")
+        .bind(JSON.stringify(b.evidence),user.id,datasetId).run();
+      await audit(env.DB,user,'datawijsheid.dataset.validate','dataset',datasetId,{organizationUnitId:unitId});
+      return json({ok:true,validated_count:1});
+    }
+
     if (method==='GET' && path==='/api/datawijsheid/omkadering') {
       const unitId=url.searchParams.get('organizationUnitId')||'';
       const scope=await resolveApplicationScope(env.DB,user.id,'datawijsheid',unitId,superadmin);
