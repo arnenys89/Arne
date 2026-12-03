@@ -776,7 +776,7 @@ export default {
         }catch(allYearsError){
           // De officiële download kan tijdelijk onbeschikbaar zijn. Bouw dan
           // dezelfde historische dataset op uit de afzonderlijke schooljaren.
-          const years=Array.from({length:8},(_,i)=>2026-i).map(year=>String(year)+'-'+String(year+1));
+          const years=Array.from({length:7},(_,i)=>2026-i).map(year=>String(year)+'-'+String(year+1));
           const results=await Promise.all(years.map(async year=>{
             const url='https://opendata.dataplatform-onderwijs.vlaanderen.be/omkaderingen/omkadering_generiek_'+year+'.csv';
             try{return {year,csv:await requestCsv(url)};}catch(error){return {year,error:String(error)};}
