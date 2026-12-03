@@ -361,6 +361,26 @@ export default {
     const superadmin = isSuperadmin(identity.email,env);
     const method = request.method, path = url.pathname;
 
+    // Beheer: handmatige Datawijsheid-verversing. Alleen superadmins mogen starten of status uitlezen.
+    if (method==='GET' && path==='/api/datawijsheid/refresh-status') {
+      if(!superadmin)return json({error:'Alleen SAPOOV-superadmins kunnen de verversingsstatus bekijken.'},403);
+      if(!env.DATAWIJSHEID_CACHE)return json({error:'R2-cachebinding ontbreekt.'},503);
+      const object=await env.DATAWIJSHEID_CACHE.get('metadata/latest-refresh.json');
+      if(!object)return json({available:false,report:null});
+      return json({available:true,report:await object.json()});
+    }
+    if (method==='POST' && path==='/api/datawijsheid/refresh-now') {
+      if(!superadmin)return json({error:'Alleen SAPOOV-superadmins kunnen gegevensverversing starten.'},403);
+      if(!env.DATAWIJSHEID_CRON_SECRET)return json({error:'De beveiligde verversingssleutel ontbreekt in de serverconfiguratie.'},503);
+      const response=await fetch('https://sapoov-dashboard.pages.dev/api/internal/datawijsheid/refresh',{
+        method:'POST',
+        headers:{'x-sapoov-cron-secret':env.DATAWIJSHEID_CRON_SECRET,'accept':'application/json'}
+      });
+      const body=await response.text();
+      let report;try{report=JSON.parse(body);}catch{report={error:body.slice(0,1200)};}
+      return json(report,response.status);
+    }
+
     if (method==='GET' && path==='/api/me') {
       const [apps,units,memberships,access,roleRows]=await Promise.all([
         env.DB.prepare("SELECT * FROM applications WHERE status!='hidden' ORDER BY sort_order,name").all(),
