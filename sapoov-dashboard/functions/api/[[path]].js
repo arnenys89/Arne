@@ -24,6 +24,7 @@ export async function onRequest(context) {
     path.startsWith("/api/admin/") ||
     path.startsWith("/api/access/") ||
     path.startsWith("/api/datawijsheid/") ||
+    path.startsWith("/api/internal/") ||
     path.startsWith("/api/drukkerij/") ||
     path.startsWith("/api/shortcuts") ||
     (datawijsheidPage && path === "/api/me");
