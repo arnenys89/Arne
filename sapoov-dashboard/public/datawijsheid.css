@@ -29,3 +29,10 @@
 .dw-analysis-builder .dw-builder-controls{grid-template-columns:repeat(5,minmax(0,1fr))}
 @media(max-width:1000px){.dw-theme-grid,.dw-combination-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dw-policy-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.dw-analysis-builder .dw-builder-controls{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:650px){.dw-theme-grid,.dw-combination-grid{grid-template-columns:1fr}.dw-policy-kpis{grid-template-columns:1fr 1fr}.dw-policy-workspace{padding:14px}.dw-analysis-builder .dw-builder-controls{grid-template-columns:1fr}.dw-policy-section-head{align-items:flex-start;flex-direction:column}}
+
+.dw-refresh-panel{margin:14px 0;border-left:4px solid #d7ad01}
+.dw-refresh-panel .panel-heading{align-items:center;gap:16px}
+.dw-refresh-panel .panel-heading h2{margin:3px 0 6px}
+.dw-refresh-panel #dw-refresh-status{font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+.dw-refresh-panel button:disabled{opacity:.6;cursor:wait}
+@media(max-width:650px){.dw-refresh-panel .panel-heading{align-items:flex-start;flex-direction:column}.dw-refresh-panel button{width:100%}}
