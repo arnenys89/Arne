@@ -762,17 +762,44 @@ export default {
       if(!scope)return new Response('Geen toegang tot Datawijsheid binnen deze organisatiecontext.',{status:403});
       const source='https://opendata.dataplatform-onderwijs.vlaanderen.be/omkaderingen/omkadering_generiek.csv';
       try{
-        const upstream=await fetch(source,{cf:{cacheTtl:3600,cacheEverything:true}});
-        if(!upstream.ok)return new Response('De AGODI-dataset omkadering is tijdelijk niet beschikbaar.',{status:502});
-        let csv=await upstream.text();
+        const requestCsv=async url=>{
+          const response=await fetch(url,{headers:{'accept':'text/csv, text/plain;q=0.9, */*;q=0.8','user-agent':'SAPOOV-Datawijsheid/1.0'},cf:{cacheTtl:3600,cacheEverything:true}});
+          if(!response.ok)throw new Error('HTTP '+response.status+' voor '+url);
+          const text=await response.text();
+          if(!text||!text.includes('SCHOOLJAAR')||!text.includes('NUMMER_INSTELLING'))throw new Error('Ongeldig CSV-bestand van '+url);
+          return text.replace(/^\uFEFF/,'');
+        };
+        let csv='';
+        let sourceWarning='';
+        try{
+          csv=await requestCsv(source);
+        }catch(allYearsError){
+          // De officiële download kan tijdelijk onbeschikbaar zijn. Bouw dan
+          // dezelfde historische dataset op uit de afzonderlijke schooljaren.
+          const years=Array.from({length:8},(_,i)=>2026-i).map(year=>String(year)+'-'+String(year+1));
+          const results=await Promise.all(years.map(async year=>{
+            const url='https://opendata.dataplatform-onderwijs.vlaanderen.be/omkaderingen/omkadering_generiek_'+year+'.csv';
+            try{return {year,csv:await requestCsv(url)};}catch(error){return {year,error:String(error)};}
+          }));
+          const failed=results.filter(item=>!item.csv);
+          if(failed.length)throw new Error('Download AGODI mislukt. Alle-jarenbestand: '+String(allYearsError)+'; ontbrekende schooljaren: '+failed.map(item=>item.year+' ('+item.error+')').join('; '));
+          const header=results[0].csv.split(/\r?\n/,1)[0];
+          csv=[header,...results.flatMap(item=>item.csv.split(/\r?\n/).slice(1).filter(Boolean))].join('\r\n');
+          sourceWarning='Historische gegevens samengesteld uit afzonderlijke schooljaardownloads.';
+        }
         if(!superadmin){
           const ids=await sourceIdsForScope(env.DB,scope,'agodi');
           const filtered=filterCsvToSourceIds(csv,ids);
           if(!filtered)return new Response('De gegevens zijn afgeschermd: koppel eerst de AGODI-instellingsnummers aan de toegankelijke scholen. De bronkolom kon niet veilig worden herkend.',{status:503});
           csv=filtered.csv;
         }
-        return new Response(csv,{headers:{'content-type':'text/csv; charset=utf-8','cache-control':'private, no-store'}});
-      }catch{return new Response('De verbinding met de AGODI-dataset omkadering is mislukt.',{status:502});}
+        const headers={'content-type':'text/csv; charset=utf-8','cache-control':'private, no-store'};
+        if(sourceWarning)headers['x-sapoov-data-warning']=sourceWarning;
+        return new Response(csv,{headers});
+      }catch(error){
+        console.error('Datawijsheid AGODI omkadering:',error);
+        return new Response('De AGODI-dataset omkadering kon niet worden opgehaald. '+String(error?.message||error),{status:502,headers:{'cache-control':'no-store'}});
+      }
     }
 
     if (method==='GET' && path==='/api/datawijsheid/leerlingenstromen') {
