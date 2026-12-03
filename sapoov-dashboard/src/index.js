@@ -890,7 +890,7 @@ export default {
       return json({code:contract.code,quality_status:'in_opbouw'},201);
     }
 
-    const indicatorValidationMatch=path.match(/^\/api\\/datawijsheid\\/indicatoren\\/([^/]+)\\/valideren$/);
+    const indicatorValidationMatch=path.match(/^\/api\/datawijsheid\/indicatoren\/([^/]+)\/valideren$/);
     if(indicatorValidationMatch&&method==='POST'){
       const code=decodeURIComponent(indicatorValidationMatch[1]),b=await bodyJson(request),unitId=requestedUnit(b);
       const scope=await dataScopeFor(unitId);
@@ -950,7 +950,7 @@ export default {
       return json({id:datasetId,row_count:checked.rowCount,quality_status:'pending'},201);
     }
 
-    const datasetRowsMatch=path.match(/^\/api\\/datawijsheid\\/datasets\\/([^/]+)\\/rows$/);
+    const datasetRowsMatch=path.match(/^\/api\/datawijsheid\/datasets\/([^/]+)\/rows$/);
     if(datasetRowsMatch&&method==='GET'){
       const datasetId=decodeURIComponent(datasetRowsMatch[1]),unitId=url.searchParams.get('organizationUnitId')||'',scope=await dataScopeFor(unitId);
       if(!scope)return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
@@ -968,7 +968,7 @@ export default {
       return json({dataset,headers,rows:parsed});
     }
 
-    const datasetValidationMatch=path.match(/^\/api\\/datawijsheid\\/datasets\\/([^/]+)\\/valideren$/);
+    const datasetValidationMatch=path.match(/^\/api\/datawijsheid\/datasets\/([^/]+)\/valideren$/);
     if(datasetValidationMatch&&method==='POST'){
       const datasetId=decodeURIComponent(datasetValidationMatch[1]),b=await bodyJson(request),unitId=requestedUnit(b),scope=await dataScopeFor(unitId);
       if(!scope)return json({error:'Geen toegang tot Datawijsheid binnen deze organisatiecontext.'},403);
