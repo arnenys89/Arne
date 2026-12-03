@@ -1,5 +1,6 @@
 // Centrale DOM-helper: alle $()-aanroepen verwijzen naar een element-ID.
 const $ = id => document.getElementById(id);
+const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 
 
 
