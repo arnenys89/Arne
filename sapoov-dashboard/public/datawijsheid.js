@@ -43,6 +43,34 @@ async function loadIndicatorCatalog(){
  }catch(error){node.innerHTML='<p class="dw-api-error">'+esc(error.message)+'</p>';}
 }
 
+async function loadRefreshStatus(){
+ const node=$('dw-refresh-status');if(!node)return;
+ try{
+  const response=await fetch('/api/datawijsheid/refresh-status',{headers:{accept:'application/json'}});
+  const data=await response.json();if(!response.ok)throw new Error(data.error||'Status kon niet worden opgehaald.');
+  if(!data.available||!data.report){node.textContent='Nog geen geslaagde verversing geregistreerd.';return;}
+  const report=data.report,when=report.finishedAt||report.startedAt||'Onbekend tijdstip';
+  const date=new Date(when);
+  const label=Number.isNaN(date.getTime())?when:date.toLocaleString('nl-BE',{dateStyle:'short',timeStyle:'short'});
+  const updated=(report.updated||[]).length,failed=(report.failed||[]).length;
+  node.textContent='Laatste poging: '+label+' · '+updated+' bronnen bijgewerkt · '+failed+' fouten'+(report.ok===true?' · volledig geslaagd':'');
+ }catch(error){node.textContent=error.message;}
+}
+async function triggerDataRefresh(){
+ const button=$('dw-refresh-now'),status=$('dw-refresh-status');
+ if(!button||button.disabled)return;
+ button.disabled=true;button.textContent='Verversen…';status.textContent='De gegevensbronnen worden opgehaald en in R2 opgeslagen. Dit kan even duren.';
+ try{
+  const response=await fetch('/api/datawijsheid/refresh-now',{method:'POST',headers:{accept:'application/json'}});
+  const data=await response.json();
+  if(!response.ok&&response.status!==207)throw new Error(data.error||'Verversing mislukt ('+response.status+').');
+  const updated=(data.updated||[]).length,failed=(data.failed||[]).length;
+  status.textContent=(failed?'Verversing gedeeltelijk uitgevoerd: ':'Verversing voltooid: ')+updated+' bronnen bijgewerkt, '+failed+' fouten.';
+  if(failed)status.textContent+=' '+(data.failed||[]).map(item=>item.key+': '+item.error).join(' · ');
+  await loadRefreshStatus();
+ }catch(error){status.textContent='Fout bij verversen: '+error.message;}
+ finally{button.disabled=false;button.textContent='Gegevens nu verversen';}
+}
 async function init(){
  try{
   const params=new URLSearchParams(location.search),selected=params.get('organizationUnitId')||'';
@@ -52,6 +80,8 @@ async function init(){
   const dataRoles=(data.assignments||[]).filter(row=>row.application_id==='datawijsheid');
   const canImport=Boolean(data.superadmin||dataRoles.some(role=>(role.permissions||[]).includes('*')||(role.permissions||[]).includes('data.import')));
   const canManageIndicators=Boolean(data.superadmin||dataRoles.some(role=>(role.permissions||[]).includes('*')||(role.permissions||[]).includes('data.manage')));
+  const refreshPanel=$('dw-refresh-panel');if(refreshPanel){refreshPanel.hidden=!data.superadmin;refreshPanel.style.display=data.superadmin?'':'none';}
+  if(data.superadmin){$('dw-refresh-now')?.addEventListener('click',triggerDataRefresh);loadRefreshStatus();}
   const indicatorAdmin=$('dw-indicator-admin');if(indicatorAdmin){indicatorAdmin.hidden=!canManageIndicators;indicatorAdmin.style.display=canManageIndicators?'':'none';}
   const datasetValidationPanel=$('dw-dataset-validation');if(datasetValidationPanel){datasetValidationPanel.hidden=!canManageIndicators;datasetValidationPanel.style.display=canManageIndicators?'':'none';}
   const uploadGrid=document.querySelector('.dw-upload-grid');
