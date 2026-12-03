@@ -262,7 +262,14 @@ async function loadFlowData(){
  if(flowLoading)return;flowLoading=true;
  $('flow-status').textContent='Leerlingenstromen laden…';
  $('flow-year-label').textContent=flowYearLabel(flowYearIndex);
- const schooljaar=flowYearValue(flowYearIndex),teldatum=$('flow-date').value;
+ const schooljaar=flowYearValue(flowYearIndex);
+ let teldatum=$('flow-date').value;
+ // De dataset voor 1 februari 2027 is nog niet gepubliceerd.
+ if(schooljaar==='2026-2027'&&teldatum==='1feb'){
+  $('flow-date').value='1okt';
+  teldatum='1okt';
+  $('flow-detail').textContent='Voor schooljaar 2026–2027 is voorlopig alleen de teldatum 1 oktober beschikbaar. De selectie is daarop aangepast.';
+ }
  try{
   const unit=new URLSearchParams(location.search).get('organizationUnitId')||'';
   const qs=new URLSearchParams({organizationUnitId:unit,schooljaar,teldatum});
