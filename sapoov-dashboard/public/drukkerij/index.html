@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#d7ad01">
+<title>Drukkerij · SAPOOV</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="https://www.sapoov.be/sapoov-ui.css">
+<link rel="stylesheet" href="/drukkerij/styles.css">
+</head>
+<body>
+<aside class="sapoov-side" aria-label="SAPOOV-navigatie">
+ <a class="sapoov-side-brand" href="/"><span class="sapoov-mark">S</span><span><b>SAPOOV</b><small>SMART APPS · POOV</small></span></a>
+ <div class="sapoov-side-label">WERKRUIMTE</div><a class="sapoov-side-link" href="/">Dashboard</a>
+ <a class="sapoov-side-link" href="/#admin">Gebruikersbeheer</a>
+ <div class="sapoov-side-label">TOEPASSINGEN</div>
+ <a class="sapoov-side-link" href="https://richtpunt-professionalisering.arne-nys.workers.dev">Professionalisering</a>
+ <a class="sapoov-side-link" href="https://calendar-bridge.arne-nys.workers.dev">Calendar Bridge</a>
+ <a class="sapoov-side-link" href="/activiteitenplatform">Activiteitenplatform</a>
+ <a class="sapoov-side-link" href="https://richtpunt-examenmaker.arne-nys.workers.dev">Examenmaker</a>
+ <a class="sapoov-side-link" href="/werkplekreservatie">Werkplekreservatie</a>
+ <a class="sapoov-side-link" href="/doelennetwerk/">SAPO Doelennetwerk</a>
+ <a class="sapoov-side-link" href="/bestelplatform">Bestelplatform</a>
+ <a class="sapoov-side-link" href="https://schoolwerkplan-poov.pages.dev">Schoolwerkplan</a>
+ <a class="sapoov-side-link" href="/beleidskompas">Beleidskompas</a>
+ <a class="sapoov-side-link" href="/datawijsheid">Datawijsheid</a>
+ <a class="sapoov-side-link active" href="/drukkerij">Drukkerij</a>
+ <div class="sapoov-side-foot">PROVINCIAAL ONDERWIJS<br>OOST-VLAANDEREN</div>
+</aside>
+<header class="top"><a class="brand" href="/" aria-label="Provinciaal Onderwijs Oost-Vlaanderen"><img class="brand-logo" src="/poov-logo.svg" alt="Provinciaal Onderwijs Oost-Vlaanderen"></a><div id="identity" class="identity">Beveiligde omgeving</div></header>
+<main class="wrap print-wrap">
+ <section class="intro print-intro"><div><p class="eyebrow">SAPOOV · AANVRAGEN EN OPVOLGEN</p><h1>Drukkerij</h1><p class="muted">Dien je drukwerk in, volg de verwerking op of beheer de opdrachten van je campus.</p></div></section>
+ <div id="message" class="message">Je beveiligde sessie wordt gecontroleerd…</div>
+ <div id="notice" class="notice" role="status"></div>
+ <section id="context-panel" class="print-panel hidden"><label for="context-select">Actieve organisatiecontext</label><select id="context-select" class="field"></select></section>
+ <section id="app-panel" class="hidden">
+  <div class="print-toolbar">
+   <div><label for="campus-select">Drukkerij</label><select id="campus-select" class="field"></select></div>
+   <div class="campus-hint" id="campus-hint">Je laatst gebruikte drukkerij wordt automatisch onthouden.</div>
+  </div>
+  <nav class="print-tabs" aria-label="Drukkerijweergaven">
+   <button class="print-tab active" data-tab="request">Nieuwe aanvraag</button>
+   <button class="print-tab" data-tab="mine">Mijn drukwerk</button>
+   <button class="print-tab hidden" id="queue-tab" data-tab="queue">Drukwachtrij</button>
+   <button class="print-tab hidden" id="manager-tab" data-tab="manager">Overzicht leidinggevende</button>
+   <button class="print-tab hidden" id="counts-tab" data-tab="counts">Klasgroottes</button>
+  </nav>
+  <section id="tab-request" class="print-tab-panel">
+   <div class="print-section-head"><div><p class="eyebrow">NIEUWE OPDRACHT</p><h2>Drukwerk aanvragen</h2><p class="muted">Kies een klas en voeg het PDF-bestand toe. Het aantal leerlingen wordt automatisch ingevuld wanneer leerlinginschrijvingen beschikbaar zijn.</p></div></div>
+   <form id="request-form" class="print-form">
+    <div class="form-grid">
+     <label class="field-label">Klas<select id="class-select" name="classId" class="field" required><option value="">Selecteer een klas…</option></select></label>
+     <div class="class-count-card"><span>Leerlingen in de klas</span><strong id="pupil-count">—</strong><small id="count-source">Selecteer een klas</small></div>
+     <label class="field-label">Type drukwerk<select id="print-type" name="printType" class="field" required><option value="">Selecteer type…</option><option value="toets">Toets</option><option value="examen">Examen</option><option value="cursus">Cursus</option><option value="taak">Taak</option><option value="andere">Andere</option></select></label>
+     <label class="field-label hidden" id="other-label-wrap">Omschrijving andere opdracht<input id="other-description" class="field" maxlength="160" placeholder="Omschrijf het drukwerk"></label>
+     <label class="field-label">Afdruk in<select id="color-mode" name="colorMode" class="field"><option value="zwartwit">Zwart-wit</option><option value="kleur">Kleur</option></select></label>
+     <label class="field-label hidden" id="color-motivation-wrap">Motivatie voor kleur <span class="required">*</span><textarea id="color-motivation" class="field" rows="3" maxlength="1500" placeholder="Waarom moet dit document in kleur worden afgedrukt?"></textarea></label>
+     <label class="field-label">Gewenste datum <span class="optional">(optioneel)</span><input id="desired-date" name="desiredDate" type="date" class="field"></label>
+     <label class="field-label">Totaal aantal exemplaren<input id="copies" name="copies" type="number" class="field" min="1" max="5000" value="1" required></label>
+    </div>
+    <div class="option-row">
+     <label class="check-option"><input id="no-punch" type="checkbox"> <span>Niet perforeren</span></label>
+     <label class="check-option"><input id="teacher-copies" type="checkbox"> <span>Leraarenexemplaren nodig</span></label>
+     <label id="teacher-count-wrap" class="field-label hidden">Aantal leraarenexemplaren<input id="teacher-count" class="field" type="number" min="1" max="100" value="1"></label>
+    </div>
+    <label class="field-label file-label">PDF-bestand <span class="required">*</span><input id="file" type="file" accept="application/pdf,.pdf" required><small>Enkel PDF-bestanden, maximaal 20 MB.</small></label>
+    <div id="pupil-warning" class="inline-warning hidden">Voor deze klas zijn nog geen leerlingaantallen beschikbaar. Het aantal exemplaren blijft daarom manueel aanpasbaar. Een leidinggevende kan de klasgrootte aanvullen.</div>
+    <div class="form-footer"><p class="muted">Controleer de klas, het aantal exemplaren en de gewenste datum vóór je indient.</p><button class="primary-btn" id="submit-job" type="submit">Drukwerk indienen</button></div>
+   </form>
+  </section>
+  <section id="tab-mine" class="print-tab-panel hidden"><div class="print-section-head"><div><p class="eyebrow">PERSOONLIJK LOGBOEK</p><h2>Mijn drukwerk</h2><p class="muted">Alle opdrachten die je zelf hebt ingediend.</p></div><button class="secondary-btn" id="refresh-mine">Vernieuwen</button></div><div id="mine-list" class="jobs-list"></div></section>
+  <section id="tab-queue" class="print-tab-panel hidden"><div class="print-section-head"><div><p class="eyebrow">DRUKKERIJ</p><h2>Drukwachtrij</h2><p class="muted">Opdrachten voor jouw campus, gegroepeerd volgens gewenste afdrukdatum.</p></div><button class="secondary-btn" id="refresh-queue">Vernieuwen</button></div><label class="queue-campus-label">Drukkerij<select id="queue-campus-select" class="field"></select></label><div id="queue-list" class="queue-list"></div></section>
+  <section id="tab-manager" class="print-tab-panel hidden"><div class="print-section-head"><div><p class="eyebrow">SCHOOLBREED OVERZICHT</p><h2>Drukwerk van de school</h2><p class="muted">Raadpleeg alle aanvragen en open de oorspronkelijke bestanden opnieuw.</p></div><button class="secondary-btn" id="refresh-manager">Vernieuwen</button></div>
+   <div class="manager-filters">
+    <label>Schooljaar<select id="filter-year" class="field"><option value="">Alle schooljaren</option></select></label>
+    <label>Type<select id="filter-type" class="field"><option value="">Alle types</option><option value="toets">Toets</option><option value="examen">Examen</option><option value="cursus">Cursus</option><option value="taak">Taak</option><option value="andere">Andere</option></select></label>
+    <label>Klas<select id="filter-class" class="field"><option value="">Alle klassen</option></select></label>
+    <label>Gebruiker<select id="filter-user" class="field"><option value="">Alle gebruikers</option></select></label>
+   </div>
+   <div id="manager-list" class="jobs-list"></div>
+  </section>
+  <section id="tab-counts" class="print-tab-panel hidden"><div class="print-section-head"><div><p class="eyebrow">ONDERWIJSGEGEVENS</p><h2>Klasgroottes</h2><p class="muted">De centrale leerlingeninschrijvingen worden gebruikt zodra ze beschikbaar zijn. Je kunt hier voorlopig een gecontroleerd aantal per klas vastleggen.</p></div></div><div class="table-scroll"><table class="education-table"><thead><tr><th>Klas</th><th>Campus</th><th>Schooljaar</th><th>Leerlingen</th><th></th></tr></thead><tbody id="count-rows"></tbody></table></div></section>
+ </section>
+</main>
+<footer>Provinciaal Onderwijs Oost-Vlaanderen <span>·</span> SAPOOV</footer>
+<script src="/drukkerij/app.js"></script>
+</body></html>

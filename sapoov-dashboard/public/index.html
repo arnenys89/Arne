@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#d7ad01"><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2048%2048%22%3E%3Crect%20x%3D%222%22%20y%3D%222%22%20width%3D%2244%22%20height%3D%2244%22%20rx%3D%2213%22%20fill%3D%22%23d7ad01%22%2F%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%2211%22%20y%3D%2211%22%20width%3D%2210%22%20height%3D%2210%22%20rx%3D%222%22%2F%3E%3Crect%20x%3D%2227%22%20y%3D%2211%22%20width%3D%2210%22%20height%3D%2210%22%20rx%3D%222%22%2F%3E%3Crect%20x%3D%2211%22%20y%3D%2227%22%20width%3D%2210%22%20height%3D%2210%22%20rx%3D%222%22%2F%3E%3Crect%20x%3D%2227%22%20y%3D%2227%22%20width%3D%2210%22%20height%3D%2210%22%20rx%3D%222%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E"><title>SAPOOV</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css?v=context-levels-20261201"><link rel="stylesheet" href="https://www.sapoov.be/sapoov-ui.css">
+<script src="/api/logging/client.js" defer></script></head>
+<body id="top">
+<aside class="sapoov-side" id="sapoov-sidebar" aria-label="SAPOOV-dashboardnavigatie">
+<a class="sapoov-side-brand" href="/" aria-label="Terug naar het SAPOOV-dashboard"><span class="sapoov-mark">S</span><span class="sapoov-brand-copy"><b>SAPOOV</b><small>SMART APPS · POOV</small></span></a>
+<button type="button" class="sapoov-sidebar-toggle" id="sapoov-sidebar-toggle" aria-controls="sapoov-sidebar" aria-expanded="true" aria-label="Zijbalk inklappen"><span aria-hidden="true">‹</span><span class="sapoov-toggle-copy">Zijbalk inklappen</span></button>
+<div class="sapoov-side-label">DASHBOARD</div>
+<a class="sapoov-side-link active" href="#apps" title="Toepassingen"><span class="sapoov-nav-icon" aria-hidden="true">▦</span><span class="sapoov-nav-copy">Toepassingen</span></a>
+<a class="sapoov-side-link" href="#shortcuts" title="Snelkoppelingen"><span class="sapoov-nav-icon" aria-hidden="true">↗</span><span class="sapoov-nav-copy">Snelkoppelingen</span></a>
+<a class="sapoov-side-link" href="#admin" id="admin-nav" title="Beheer" aria-label="Beheer"><span class="sapoov-nav-icon" aria-hidden="true">⚙</span><span class="sapoov-nav-copy">Beheer</span></a>
+<div class="sapoov-side-foot">PROVINCIAAL ONDERWIJS<br>OOST-VLAANDEREN</div></aside>
+<header class="top"><a class="brand" href="/" aria-label="Provinciaal Onderwijs Oost-Vlaanderen"><img class="brand-logo" src="/poov-logo.svg" alt="Provinciaal Onderwijs Oost-Vlaanderen"></a><div id="identity" class="identity">Beveiligde omgeving</div></header>
+<main class="wrap">
+<section class="intro"><h1>Welkom bij <abbr title="Smart Apps voor Provinciaal Onderwijs Oost-Vlaanderen" tabindex="0">SAPOOV</abbr></h1></section>
+<div id="message" class="message">Je beveiligde sessie wordt gecontroleerd…</div><div id="notice" class="notice" role="status"></div>
+<section id="context-picker" class="context-picker hidden">
+ <div class="context-picker-heading"><strong>Actieve organisatiecontext</strong><small>Maak je selectie stap voor stap. Je hoeft niet tot op locatieniveau te gaan: je kunt stoppen bij de koepel, het schoolbestuur, de school of de locatie.</small></div>
+ <div class="context-picker-grid">
+  <label class="context-picker-field" for="context-koepel">1. Koepel<select id="context-koepel" class="field"><option value="">Kies een koepel…</option></select></label>
+  <label class="context-picker-field" for="context-schoolbestuur">2. Schoolbestuur<select id="context-schoolbestuur" class="field" disabled><option value="">Selecteer eerst een koepel…</option></select></label>
+  <label class="context-picker-field" for="context-school">3. School<select id="context-school" class="field" disabled><option value="">Selecteer eerst een schoolbestuur…</option></select></label>
+  <label class="context-picker-field" for="context-locatie">4. Locatie<select id="context-locatie" class="field" disabled><option value="">Selecteer eerst een school…</option></select></label>
+ </div>
+ <small class="context-picker-foot">Je globale organisatiebinding begrenst de contexten; toepassingsrechten worden daarbinnen gecontroleerd.</small>
+</section>
+<section id="apps" class="apps"></section>
+<section id="shortcuts" class="shortcut-workspace">
+ <div class="shortcut-heading"><div><p class="eyebrow">PERSOONLIJKE EN GEDEELDE LINKS</p><h2>Snelkoppelingen</h2><p class="muted">Externe websites die voor jou, een team, een school, bestuur of koepel beschikbaar zijn.</p></div><button id="shortcut-new" class="primary-btn">Snelkoppeling toevoegen</button></div>
+ <div id="shortcut-cards" class="apps shortcut-cards"></div>
+ <section id="shortcut-editor" class="panel shortcut-editor hidden">
+  <div class="panel-heading"><div><p class="eyebrow">DASHBOARD BEHEER</p><h3 id="shortcut-editor-title">Nieuwe snelkoppeling</h3></div><button id="shortcut-cancel" class="secondary-btn">Annuleren</button></div>
+  <div class="shortcut-form-grid">
+   <label>Naam van de tegel<input id="shortcut-title" class="field" maxlength="80" placeholder="Bijv. Smartschool" required></label>
+   <label>URL van de website<input id="shortcut-url" class="field" type="url" placeholder="https://..." required></label>
+   <label>Omschrijving<input id="shortcut-description" class="field" maxlength="240" placeholder="Korte toelichting"></label>
+   <label>Categorie<input id="shortcut-category" class="field" maxlength="40" value="Snelkoppelingen"></label>
+   <label>Icoon<select id="shortcut-icon" class="field"><option value="link">Link</option><option value="external-link">Externe link</option><option value="globe">Website</option><option value="book-open">Boek</option><option value="graduation-cap">Onderwijs</option><option value="calendar">Agenda</option><option value="calendar-check">Planning</option><option value="printer">Printer</option><option value="network">Netwerk</option><option value="layout-dashboard">Dashboard</option><option value="compass">Kompas</option><option value="clipboard-list">Lijst</option><option value="shopping-cart">Bestellen</option></select></label>
+   <label>Openen<select id="shortcut-open" class="field"><option value="new">In een nieuw tabblad</option><option value="same">In hetzelfde tabblad</option></select></label>
+   <label id="shortcut-audience-wrap">Wie krijgt deze tegel te zien?<select id="shortcut-audience" class="field"><option value="personal">Alleen mezelf</option><option value="person">Specifieke personen</option><option value="team">Beperkt team binnen een school</option><option value="organization">Hele organisatie</option></select></label>
+   <label id="shortcut-unit-wrap" class="hidden">School, bestuur of koepel<select id="shortcut-unit" class="field"></select></label>
+   <label id="shortcut-team-wrap" class="hidden">Team<select id="shortcut-team" class="field"></select></label>
+   <label id="shortcut-users-wrap" class="hidden">Personen die de tegel mogen zien<select id="shortcut-users" class="field" multiple size="5"></select><small class="muted">Gebruik Ctrl of Shift om meerdere personen te selecteren.</small></label>
+   <label id="shortcut-exclude-wrap" class="hidden">Personen uitzonderen<select id="shortcut-excluded-users" class="field" multiple size="5"></select><small class="muted">Deze personen zien de tegel niet, ook niet als ze tot de gekozen doelgroep behoren.</small></label>
+  </div>
+  <div class="button-row"><button id="shortcut-save" class="primary-btn">Snelkoppeling opslaan</button></div>
+  <p id="shortcut-editor-note" class="muted">Persoonlijke snelkoppelingen zijn alleen zichtbaar voor jou. Gedeelde snelkoppelingen worden op basis van de centrale organisatie- en teamstructuur getoond.</p>
+ </section>
+</section>
+<section id="admin" class="admin hidden">
+ <section class="panel ai-management-panel">
+  <div class="panel-heading">
+   <div><p class="eyebrow">CENTRAAL AI-BEHEER</p><h3>SAPOOV AI</h3><p class="muted">Beheer de toegang via de centrale rechtenmatrix. AI-prompts, tokenbudgetten, gebruikerscontrole en AI-audit zijn bereikbaar binnen dezelfde SAPOOV-aanmeldsessie en organisatiecontext.</p></div>
+   <div class="button-row"><a class="secondary-btn" href="/ai">Open AI-platform afzonderlijk</a></div><div class="ai-admin-embed"><iframe src="/ai?admin=1" title="Centraal SAPOOV AI-beheer" loading="lazy" style="width:100%;height:820px;border:1px solid #e7e4da;border-radius:10px;background:#fff"></iframe></div>
+  </div>
+ </section>
+ <section class="panel technical-logbook-panel"><div class="panel-heading"><div><p class="eyebrow">SYSTEEMBEHEER</p><h3>Technische monitoring</h3><p class="muted">Bekijk foutmeldingen, backenduitvoeringen en technische gebeurtenissen uit de actieve SAPOOV-productieomgeving.</p></div><a class="primary-btn" href="https://sapoov.be/technisch-logboek">Open technisch logboek</a></div></section>
+ <div class="section-head"><div><p class="eyebrow">CENTRAAL BEHEER</p><h2>Gebruikersbeheer</h2><p class="muted">Beheer centraal wie toegang heeft tot welke toepassing en welke rechten daarbij horen.</p></div></div>
+ <div class="workspace-nav"><span class="workspace-note">Alleen de centrale superadministrator kan rechten wijzigen.</span></div>
+ <section class="panel matrix-panel">
+  <div class="panel-heading"><div><p class="eyebrow">CENTRALE TOEGANGSCONTROLE</p><h3>Rechtenmatrix</h3></div></div>
+  <p class="muted">Elke rij is een gebruiker. De organisatiebinding van de gebruiker (apart paneel hieronder) legt het maximale bereik vast. De vinkjes in deze matrix bepalen de aanvullende toegang en rollen per toepassing. De effectieve scope is steeds de doorsnede: een ruimere toepassingsscope kan nooit toegang tot andere scholen geven dan de globale organisatiebinding toestaat. Het label 'legacy' betekent dat een oude toekenning nog niet door de superadmin bevestigd is en daarom niet actief is. Zoek op naam, e-mailadres of e-maildomein.</p>
+  <div class="matrix-toolbar"><input id="matrix-search" class="field" type="search" placeholder="Zoek op naam, e-mailadres of e-maildomein…" autocomplete="off"></div>
+  <div class="matrix-scroll"><table id="rights-matrix" class="rights-matrix" aria-label="SAPOOV-rechtenmatrix"></table></div>
+ </section>
+ <section class="panel membership-panel">
+  <div class="panel-heading"><div><p class="eyebrow">GEBRUIKER ↔ ORGANISATIE</p><h3>Organisatiebinding van gebruiker</h3><p class="muted">Leg vast aan welke school, welk bestuur of welke koepel de gebruiker verbonden is. Deze binding vormt de maximale gegevensgrens voor alle toepassingen.</p></div><span id="membership-count" class="count">0 bindingen</span></div>
+  <div class="membership-form">
+   <div><label>Geselecteerde gebruiker</label><strong id="membership-user-label">Selecteer een gebruiker</strong><small id="membership-user-email" class="muted"></small></div>
+   <label>Verbonden aan<select id="membership-unit" class="field"></select></label>
+   <button id="membership-add" class="primary-btn">Organisatiebinding toevoegen</button>
+  </div>
+  <div class="table-scroll"><table class="education-table"><thead><tr><th>Organisatiebinding</th><th>Niveau</th><th>Status</th><th></th></tr></thead><tbody id="membership-rows"></tbody></table></div>
+  <p class="muted">Een gebruiker kan meerdere expliciete organisatiebindingen hebben. Een schoolbinding geeft toegang tot de eigen school, de bovenliggende besturen/koepel en de eigen vestigingsplaatsen, maar nooit tot een andere school.</p>
+ </section>
+ <section class="panel source-mapping-panel">
+  <div class="panel-heading"><div><p class="eyebrow">DATASCOPE & BRONKOPPELING</p><h3>Officiële instellingsnummers koppelen</h3><p class="muted">Noodzakelijk om Vlaamse open data veilig te filteren op de scholen en vestigingsplaatsen die een gebruiker mag zien.</p></div><span id="source-mapping-count" class="count">0 koppelingen</span></div>
+  <div class="source-mapping-form">
+   <label>Organisatie-eenheid<select id="source-map-unit" class="field"></select></label>
+   <label>Bronsysteem<select id="source-map-system" class="field"><option value="agodi">AGODI</option><option value="dataloep">Dataloep</option><option value="onderwijs">Onderwijs-API</option></select></label>
+   <label>Officieel ID<input id="source-map-id" class="field" placeholder="Instellingsnummer"></label>
+   <label>Omschrijving (optioneel)<input id="source-map-label" class="field" placeholder="Naam zoals in de bron"></label>
+   <button id="source-map-save" class="primary-btn">Koppeling opslaan</button>
+  </div>
+  <div class="table-scroll"><table class="education-table"><thead><tr><th>Organisatie</th><th>Bronsysteem</th><th>Bron-ID</th><th>Omschrijving</th><th>Status</th><th></th></tr></thead><tbody id="source-map-rows"></tbody></table></div>
+  <p class="muted">Een bron-ID kan per bronsysteem maar aan één organisatie-eenheid gekoppeld worden. Zonder gevalideerde koppeling geeft Datawijsheid geen ruwe schooldata vrij.</p>
+ </section>
+ <div class="admin-workspace">
+  <aside class="panel users-panel"><div class="panel-heading"><h3>Gebruikers</h3><span id="user-count" class="count">0</span></div><div id="user-list" class="user-list"></div></aside>
+  <div class="workspace-main">
+   <section class="panel"><div class="panel-heading"><div><p class="eyebrow">TOEPASSING</p><h3>Rechten per website</h3></div><select id="app-select" class="field"></select></div>
+    <div class="access-config"><label for="access-audience">Cloudflare Access audience voor deze website</label><div class="assign-line"><input id="access-audience" class="field" placeholder="Application AUD-tag"><button id="save-audience" class="secondary-btn">Koppeling opslaan</button></div><small class="muted">Deze waarde koppelt de aanmeldsessie van de website veilig aan de centrale rechtencontrole.</small></div><div class="management-grid">
+     <div><div class="panel-heading"><h3>Rollen beheren</h3><span id="role-count" class="count">0</span><button id="new-role" class="primary-btn">Nieuwe rol</button></div><p class="muted">Maak toepassingsspecifieke rollen aan, zoals administrator, aankoper, teamleider of lezer. Rechten zijn technische sleutels die de website controleert.</p><div id="role-list" class="role-list"></div></div>
+     <div class="role-editor hidden" id="role-editor"><h3 id="role-editor-title">Nieuwe rol</h3><label for="role-name">Rolnaam</label><input id="role-name" class="field" placeholder="Bijv. Teamleider"><label for="role-description">Omschrijving</label><input id="role-description" class="field" placeholder="Wat mag deze rol?"><label for="role-permissions">Rechtensleutels</label><textarea id="role-permissions" class="field" rows="4" placeholder="reservations.manage_team, reservations.view_all"></textarea><small class="muted">Komma-gescheiden. Gebruik * uitsluitend voor volledige toegang.</small><div class="button-row"><button id="save-role" class="primary-btn">Opslaan</button><button id="cancel-role" class="secondary-btn">Annuleren</button></div></div>
+    </div>
+   </section>
+   <section class="panel assignment-panel"><p class="eyebrow">GEBRUIKERSTOEGANG</p><h3 id="selected-user">Selecteer een gebruiker</h3><p id="selected-email" class="muted"></p><div class="assign-line"><select id="assign-role" class="field"><option>Kies een rol…</option></select><button id="assign-button" class="primary-btn" disabled>Recht toekennen</button></div><div class="scope-editor"><label for="assign-scope">Aanvullende beperking (optioneel, JSON)</label><textarea id="assign-scope" class="field" rows="2" placeholder="{}"></textarea><small class="muted">Bijvoorbeeld campus, team of categorie. De websitebackend moet deze beperking toepassen.</small></div><div id="assigned-list" class="assigned-list"></div></section>
+   <section class="panel"><div class="panel-heading"><h3>Auditlog</h3></div><div id="audit" class="audit-list"></div></section>
+   <section class="panel education-panel"><div class="panel-heading"><div><p class="eyebrow">CENTRALE ONDERWIJSGEGEVENS</p><h3>Campussen, schooljaren en klassen</h3></div><span id="class-count" class="count">0</span></div><div id="education-summary" class="education-summary"></div><div class="education-filters"><input id="class-search" class="field" type="search" placeholder="Zoek een klas…"><select id="campus-filter" class="field"><option value="">Alle campussen</option></select><select id="year-filter" class="field"><option value="">Alle schooljaren</option></select></div><div class="table-scroll"><table class="education-table"><thead><tr><th>Klas</th><th>Campus</th><th>Schooljaar</th><th>Status</th></tr></thead><tbody id="class-rows"></tbody></table></div><p class="muted education-note">Deze gegevens worden centraal uit SAPOOV geladen. Wijzigingen aan de bron gebeuren pas na controle van de officiële klasgegevens.</p></section>
+   <section class="panel"><div class="panel-heading"><div><p class="eyebrow">CENTRALE PERSONEELSGEGEVENS</p><h3>Personeelsprofielen</h3></div><span id="personnel-count" class="count">0</span></div><p class="muted">Koppel bestaande SAPOOV-gebruikers aan een personeelsprofiel. Accounts worden niet automatisch als personeelslid beschouwd.</p><div class="table-scroll"><table class="education-table"><thead><tr><th>Personeelsaccount</th><th>Campus</th><th>Status</th><th>Actie</th></tr></thead><tbody id="personnel-rows"></tbody></table></div><div id="personnel-editor" class="inline-editor hidden"><h4>Personeelsprofiel aanpassen</h4><input id="personnel-user-id" type="hidden"><div class="editor-grid"><label>Stamnummer<input id="personnel-number" class="field"></label><label>Campus<select id="personnel-campus" class="field"><option value="">Niet toegewezen</option></select></label><label>Status<select id="personnel-status" class="field"><option value="unknown">Onbekend</option><option value="active">Actief</option><option value="leave">Afwezig / verlof</option><option value="inactive">Niet actief</option></select></label><label>Startdatum<input id="personnel-start" type="date" class="field"></label><label>Einddatum<input id="personnel-end" type="date" class="field"></label></div><div class="button-row"><button id="save-personnel" class="primary-btn">Profiel opslaan</button><button id="cancel-personnel" class="secondary-btn">Annuleren</button></div></div></section>
+   <section class="panel"><div class="panel-heading"><div><p class="eyebrow">LEERLINGENADMINISTRATIE</p><h3>Leerlingen en klasinschrijvingen</h3></div><span id="student-count" class="count">0</span></div><p class="muted">De leerlingentabel is momenteel leeg. Voeg pas leerlingen toe op basis van een gecontroleerde officiële gegevensbron.</p><div class="inline-editor"><h4>Leerling toevoegen</h4><div class="editor-grid"><label>Leerlingnummer<input id="student-number" class="field"></label><label>Voornaam<input id="student-first" class="field"></label><label>Familienaam<input id="student-last" class="field"></label><label>Roepnaam (optioneel)<input id="student-preferred" class="field"></label></div><div class="button-row"><button id="save-student" class="primary-btn">Leerling toevoegen</button></div></div><div class="inline-editor"><h4>Klasinschrijving toevoegen</h4><div class="editor-grid"><label>Leerling<select id="enrol-student" class="field"><option value="">Selecteer leerling</option></select></label><label>Schooljaar<select id="enrol-year" class="field"><option value="">Selecteer schooljaar</option></select></label><label>Klas<select id="enrol-class" class="field"><option value="">Selecteer klas</option></select></label><label>Startdatum<input id="enrol-start" type="date" class="field"></label></div><div class="button-row"><button id="save-enrolment" class="primary-btn">Inschrijving opslaan</button></div></div><div class="table-scroll"><table class="education-table"><thead><tr><th>Leerling</th><th>Leerlingnummer</th><th>Klas</th><th>Schooljaar</th><th>Status</th></tr></thead><tbody id="student-rows"></tbody></table></div></section>
+  </div>
+ </div>
+</section>
+</main><footer>Provinciaal Onderwijs Oost-Vlaanderen <span>·</span> SAPOOV</footer>
+<style>
+.sapoov-side{transition:width .18s ease,width .18s ease;box-sizing:border-box}
+.sapoov-side-brand{min-height:46px}
+.sapoov-sidebar-toggle{display:flex;align-items:center;gap:12px;width:100%;padding:8px 12px;margin:0 0 12px;border:1px solid #e7e4da;border-radius:7px;background:#fff;color:#555;cursor:pointer;font:inherit;text-align:left}
+.sapoov-sidebar-toggle:hover{background:#fbf5dc;color:#171717}
+.sapoov-nav-icon{display:inline-grid;place-items:center;width:20px;min-width:20px;font-size:17px}
+.sapoov-side-link{display:flex!important;align-items:center;gap:12px}
+body.sapoov-sidebar-collapsed .sapoov-side{width:76px!important;padding-left:12px!important;padding-right:12px!important}
+body.sapoov-sidebar-collapsed .sapoov-side-brand{justify-content:center;padding-left:0;padding-right:0}
+body.sapoov-sidebar-collapsed .sapoov-brand-copy,body.sapoov-sidebar-collapsed .sapoov-side-label,body.sapoov-sidebar-collapsed .sapoov-nav-copy,body.sapoov-sidebar-collapsed .sapoov-side-foot,body.sapoov-sidebar-collapsed .sapoov-toggle-copy{display:none!important}
+body.sapoov-sidebar-collapsed .sapoov-sidebar-toggle,body.sapoov-sidebar-collapsed .sapoov-side-link{justify-content:center;padding-left:8px!important;padding-right:8px!important}
+body.sapoov-sidebar-collapsed .top{left:76px}
+body.sapoov-sidebar-collapsed .wrap,body.sapoov-sidebar-collapsed+footer{margin-left:76px}
+@media(max-width:760px){
+ .sapoov-side{width:100%!important;max-height:none!important}
+ body.sapoov-sidebar-collapsed .sapoov-side{width:100%!important;max-height:66px!important;overflow:hidden!important}
+ body.sapoov-sidebar-collapsed .sapoov-side-brand{display:none}
+ body.sapoov-sidebar-collapsed .sapoov-side-label,body.sapoov-sidebar-collapsed .sapoov-nav-copy{display:none!important}
+ body.sapoov-sidebar-collapsed .sapoov-side-link{display:none!important}
+ body.sapoov-sidebar-collapsed .sapoov-sidebar-toggle{display:flex!important;justify-content:center}
+ body.sapoov-sidebar-collapsed .top,body.sapoov-sidebar-collapsed .wrap{margin-left:0!important;left:auto!important}
+}
+</style>
+<script>
+(()=>{const key='sapoov.dashboard.sidebar.collapsed';const btn=document.getElementById('sapoov-sidebar-toggle');if(!btn)return;const apply=collapsed=>{document.body.classList.toggle('sapoov-sidebar-collapsed',collapsed);btn.setAttribute('aria-expanded',String(!collapsed));btn.setAttribute('aria-label',collapsed?'Zijbalk uitklappen':'Zijbalk inklappen');btn.querySelector('[aria-hidden]').textContent=collapsed?'›':'‹';btn.querySelector('.sapoov-toggle-copy').textContent=collapsed?'Zijbalk uitklappen':'Zijbalk inklappen'};let collapsed=false;try{collapsed=localStorage.getItem(key)==='1'}catch(e){}apply(collapsed);btn.addEventListener('click',()=>{collapsed=!document.body.classList.contains('sapoov-sidebar-collapsed');apply(collapsed);try{localStorage.setItem(key,collapsed?'1':'0')}catch(e){}})})();
+</script>
+<script src="/app.js?v=context-levels-20261201"></script>
+</body></html>
